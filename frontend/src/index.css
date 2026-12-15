@@ -1,0 +1,37 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Remove default white MapLibre popup shell so dark CheckpointPopup renders cleanly */
+.spotter-popup .maplibregl-popup-content {
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+}
+
+.spotter-popup .maplibregl-popup-close-button {
+  color: #94a3b8;
+  font-size: 16px;
+  right: 6px;
+  top: 4px;
+}
+
+.spotter-popup .maplibregl-popup-close-button:hover {
+  color: #f8fafc;
+  background: transparent;
+}
+
+.spotter-popup .maplibregl-popup-tip {
+  border-top-color: #020617;
+  border-bottom-color: #020617;
+}
