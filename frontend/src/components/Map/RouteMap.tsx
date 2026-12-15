@@ -4,7 +4,6 @@ import { Layers, LocateFixed } from "lucide-react";
 import maplibregl, {
   type GeoJSONSource,
   type Map as MapLibreMap,
-  type StyleSpecification,
 } from "maplibre-gl";
 import type {
   Checkpoint,
@@ -16,7 +15,7 @@ import { RISK_PALETTE } from "../../utils/colors";
 import { formatDurationMinutes } from "../../utils/format";
 import { CheckpointPopup } from "./CheckpointPopup";
 
-type BaseMapMode = "map" | "satellite" | "dark";
+type BaseMapMode = "map" | "dark";
 
 const LIGHT_MAP_STYLE =
   import.meta.env.VITE_MAP_STYLE_URL ||
@@ -25,45 +24,8 @@ const LIGHT_MAP_STYLE =
 const DARK_MAP_STYLE =
   "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
 
-const SATELLITE_STYLE: StyleSpecification = {
-  version: 8,
-  glyphs: "https://tiles.basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf",
-  sources: {
-    "esri-satellite": {
-      type: "raster",
-      tiles: [
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-      ],
-      tileSize: 256,
-      attribution: "Esri, Maxar",
-    },
-    "carto-labels": {
-      type: "raster",
-      tiles: [
-        "https://a.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}.png",
-      ],
-      tileSize: 256,
-    },
-  },
-  layers: [
-    {
-      id: "esri-satellite-layer",
-      type: "raster",
-      source: "esri-satellite",
-    },
-    {
-      id: "carto-labels-layer",
-      type: "raster",
-      source: "carto-labels",
-      paint: { "raster-opacity": 0.9 },
-    },
-  ],
-};
-
-function getStyleForMode(mode: BaseMapMode): string | StyleSpecification {
-  if (mode === "satellite") return SATELLITE_STYLE;
-  if (mode === "dark") return DARK_MAP_STYLE;
-  return LIGHT_MAP_STYLE;
+function getStyleForMode(mode: BaseMapMode): string {
+  return mode === "dark" ? DARK_MAP_STYLE : LIGHT_MAP_STYLE;
 }
 
 const EMPTY_FC: GeoJSON.FeatureCollection = {
@@ -803,7 +765,6 @@ export function RouteMap({
         {(
           [
             { id: "map", label: "Map" },
-            { id: "satellite", label: "Satellite" },
             { id: "dark", label: "Dark" },
           ] as const
         ).map((item) => {
