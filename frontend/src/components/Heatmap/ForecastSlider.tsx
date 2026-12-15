@@ -1,10 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { Eye, EyeOff, Layers, Pause, Play } from "lucide-react";
-import type { HeatmapMetric } from "../../types/routing";
+import type { HeatmapMetric, HeatmapPoint } from "../../types/routing";
 import { formatSliderTimestamp } from "../../utils/format";
 
 interface ForecastSliderProps {
   timestamps: string[];
+  points: HeatmapPoint[];
   frameIndex: number;
   isPlaying: boolean;
   visible: boolean;
@@ -23,6 +24,7 @@ const METRICS: { id: HeatmapMetric; label: string }[] = [
 
 export function ForecastSlider({
   timestamps,
+  points,
   frameIndex,
   isPlaying,
   visible,
@@ -42,6 +44,26 @@ export function ForecastSlider({
     return () => window.clearInterval(timer);
   }, [isPlaying, maxIndex, onChangeFrame]);
 
+  const peakLabel = useMemo(() => {
+    if (points.length === 0) return "";
+    const t = Math.max(0, Math.min(frameIndex, maxIndex));
+    if (metric === "risk") {
+      let maxScore = 1;
+      for (const p of points) maxScore = Math.max(maxScore, p.hourly_risk[t] ?? 1);
+      return `Peak Risk ${maxScore}/5`;
+    }
+    if (metric === "wind") {
+      let maxWind = 0;
+      for (const p of points) maxWind = Math.max(maxWind, p.hourly_wind[t] ?? 0);
+      return `Peak ${maxWind.toFixed(1)} mph`;
+    }
+    let maxPrecip = 0;
+    for (const p of points) maxPrecip = Math.max(maxPrecip, p.hourly_precip[t] ?? 0);
+    return maxPrecip > 0
+      ? `Peak ${maxPrecip.toFixed(2)} in/hr`
+      : "Dry (0.00 in/hr)";
+  }, [points, frameIndex, maxIndex, metric]);
+
   if (timestamps.length === 0) {
     return null;
   }
@@ -50,7 +72,7 @@ export function ForecastSlider({
   const formattedTime = formatSliderTimestamp(currentIso, frameIndex);
 
   return (
-    <div className="bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-4 py-3 shadow-2xl w-[min(92vw,680px)] space-y-2.5 text-slate-800">
+    <div className="bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-4 py-3 shadow-2xl w-[min(92vw,700px)] space-y-2.5 text-slate-800">
       {/* Top Row: Visibility, Metric Switcher, Timestamp Readout */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -93,8 +115,15 @@ export function ForecastSlider({
           </div>
         </div>
 
-        <div className="text-xs font-mono font-semibold text-[#1a73e8] bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200/80 tabular-nums">
-          {formattedTime}
+        <div className="flex items-center gap-1.5">
+          {peakLabel && (
+            <span className="text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-1 rounded-md border border-slate-200 tabular-nums">
+              {peakLabel}
+            </span>
+          )}
+          <div className="text-xs font-mono font-semibold text-[#1a73e8] bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200/80 tabular-nums">
+            {formattedTime}
+          </div>
         </div>
       </div>
 

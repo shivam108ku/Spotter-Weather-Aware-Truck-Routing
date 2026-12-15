@@ -228,6 +228,7 @@ export function App() {
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10">
             <ForecastSlider
               timestamps={analysis.heatmap.timestamps}
+              points={analysis.heatmap.points}
               frameIndex={heatmapFrameIndex}
               isPlaying={heatmapPlaying}
               visible={heatmapVisible}
