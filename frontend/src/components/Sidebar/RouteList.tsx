@@ -19,13 +19,13 @@ export function RouteList({
 }: RouteListProps) {
   if (error) {
     return (
-      <div className="rounded-xl bg-red-950/50 border border-red-500/40 p-3.5 flex items-start gap-2.5 text-xs text-red-200">
-        <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+      <div className="rounded-xl bg-red-50 border border-red-200 p-3.5 flex items-start gap-2.5 text-xs text-red-800">
+        <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
         <div>
-          <div className="font-semibold text-red-100 mb-0.5">
+          <div className="font-semibold text-red-900 mb-0.5">
             Unable to analyze routes
           </div>
-          <p className="text-red-200/90 leading-relaxed">{error}</p>
+          <p className="text-red-700 leading-relaxed">{error}</p>
         </div>
       </div>
     );
@@ -37,18 +37,18 @@ export function RouteList({
         {[1, 2, 3].map((idx) => (
           <div
             key={idx}
-            className="rounded-xl p-3.5 border border-slate-800 bg-slate-900/50 animate-pulse space-y-2.5"
+            className="rounded-xl p-3.5 border border-slate-200 bg-slate-50 animate-pulse space-y-2.5"
           >
             <div className="flex justify-between">
-              <div className="h-4 w-40 bg-slate-800 rounded" />
-              <div className="h-4 w-16 bg-slate-800 rounded" />
+              <div className="h-4 w-40 bg-slate-200 rounded" />
+              <div className="h-4 w-16 bg-slate-200 rounded" />
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <div className="h-8 bg-slate-800/80 rounded" />
-              <div className="h-8 bg-slate-800/80 rounded" />
-              <div className="h-8 bg-slate-800/80 rounded" />
+              <div className="h-8 bg-slate-200 rounded" />
+              <div className="h-8 bg-slate-200 rounded" />
+              <div className="h-8 bg-slate-200 rounded" />
             </div>
-            <div className="h-2.5 w-full bg-slate-800 rounded-full" />
+            <div className="h-2.5 w-full bg-slate-200 rounded-full" />
           </div>
         ))}
       </div>
@@ -57,34 +57,36 @@ export function RouteList({
 
   if (!analysis) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/30 p-5 text-center space-y-2">
-        <Route className="w-7 h-7 text-slate-500 mx-auto" />
-        <p className="text-xs text-slate-300 font-medium">
+      <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-5 text-center space-y-2">
+        <Route className="w-7 h-7 text-slate-400 mx-auto" />
+        <p className="text-xs text-slate-700 font-medium">
           Enter an origin, destination, and load weight to compare 3 weather-scored truck routes.
         </p>
         <p className="text-[11px] text-slate-500">
-          Or pick a quick demo corridor above to inspect live conditions immediately.
+          Or pick a quick preset above to inspect routes and the 0–48h corridor heatmap.
         </p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       {/* Recommendation Callout */}
       <div
         className={`rounded-xl p-3 border text-xs flex items-start gap-2 ${
           analysis.all_routes_no_travel
-            ? "bg-purple-950/50 border-purple-500/40 text-purple-100"
-            : "bg-sky-950/40 border-sky-500/30 text-sky-100"
+            ? "bg-purple-50 border-purple-200 text-purple-900"
+            : "bg-teal-50/80 border-teal-200 text-teal-950"
         }`}
       >
         <CheckCircle2
           className={`w-4 h-4 shrink-0 mt-0.5 ${
-            analysis.all_routes_no_travel ? "text-purple-300" : "text-sky-400"
+            analysis.all_routes_no_travel ? "text-purple-600" : "text-teal-700"
           }`}
         />
-        <p className="leading-relaxed">{analysis.recommendation_reason}</p>
+        <p className="leading-relaxed font-medium">
+          {analysis.recommendation_reason}
+        </p>
       </div>
 
       {/* Route Cards */}

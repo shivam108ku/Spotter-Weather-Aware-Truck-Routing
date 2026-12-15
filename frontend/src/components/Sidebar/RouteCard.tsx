@@ -44,68 +44,72 @@ export function RouteCard({ route, isSelected, onSelect }: RouteCardProps) {
     <button
       type="button"
       onClick={() => onSelect(route.id)}
-      className={`w-full text-left rounded-xl p-3.5 border transition-all ${
+      className={`w-full text-left rounded-xl p-3.5 border transition-all relative overflow-hidden ${
         isSelected
-          ? "bg-slate-900 border-sky-400/90 ring-1 ring-sky-400/40 shadow-lg shadow-sky-500/10"
-          : "bg-slate-900/50 border-slate-800/90 hover:border-slate-700 hover:bg-slate-900/80"
+          ? "bg-blue-50/40 border-[#1a73e8] ring-2 ring-[#1a73e8]/15 shadow-md"
+          : "bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/60 shadow-xs"
       }`}
     >
+      {isSelected && (
+        <span className="absolute left-0 top-0 bottom-0 w-1 bg-[#1a73e8]" />
+      )}
+
       {/* Header Row */}
-      <div className="flex items-start justify-between gap-2 mb-2.5">
+      <div className="flex items-start justify-between gap-2 mb-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
             {route.is_recommended && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-teal-500/20 text-teal-300 border border-teal-400/40">
-                <Award className="w-3 h-3" />
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide bg-teal-50 text-teal-800 border border-teal-200">
+                <Award className="w-3 h-3 text-teal-600" />
                 Recommended
               </span>
             )}
-            <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+            <span className="text-[11px] font-mono text-slate-400 tabular-nums">
               #{route.rank}
             </span>
           </div>
-          <h3 className="text-sm font-semibold text-slate-100 mt-1 truncate">
+          <h3 className="text-sm font-semibold text-slate-900 mt-1 truncate">
             {route.name}
           </h3>
         </div>
 
         <span
-          className={`shrink-0 px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wide border ${maxSpec.badgeBg} ${maxSpec.badgeText} ${maxSpec.badgeBorder}`}
+          className={`shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide border ${maxSpec.badgeBg} ${maxSpec.badgeText} ${maxSpec.badgeBorder}`}
         >
           {maxSpec.label}
         </span>
       </div>
 
       {/* Key Metrics */}
-      <div className="grid grid-cols-3 gap-2 text-xs mb-2.5 bg-slate-950/60 rounded-lg px-2.5 py-2 border border-slate-800/70 tabular-nums">
+      <div className="grid grid-cols-3 gap-2 text-xs mb-2.5 bg-slate-50 rounded-lg px-2.5 py-2 border border-slate-200/80 tabular-nums">
         <div>
           <div className="text-[10px] text-slate-500 uppercase flex items-center gap-1">
-            <Clock className="w-3 h-3" /> Drive
+            <Clock className="w-3 h-3 text-slate-400" /> Drive
           </div>
-          <div className="font-semibold text-slate-100">
+          <div className="font-bold text-slate-900">
             {formatDurationMinutes(route.duration_minutes)}
           </div>
         </div>
         <div>
           <div className="text-[10px] text-slate-500 uppercase flex items-center gap-1">
-            <RouteIcon className="w-3 h-3" /> Dist
+            <RouteIcon className="w-3 h-3 text-slate-400" /> Dist
           </div>
-          <div className="font-semibold text-slate-100">
+          <div className="font-bold text-slate-900">
             {formatMiles(route.distance_miles)}
           </div>
         </div>
         <div>
           <div className="text-[10px] text-slate-500 uppercase">Avg Risk</div>
-          <div className="font-semibold text-slate-100 font-mono">
+          <div className="font-bold text-slate-900 font-mono">
             {summary.avg_risk_score.toFixed(2)}
-            <span className="text-slate-500 text-[10px]">/5</span>
+            <span className="text-slate-400 text-[10px]">/5</span>
           </div>
         </div>
       </div>
 
       {/* Proportional Severity Bar */}
       <div className="mb-2">
-        <div className="h-2 w-full rounded-full overflow-hidden flex bg-slate-800">
+        <div className="h-2 w-full rounded-full overflow-hidden flex bg-slate-200">
           {nonZeroLevels.map((level) => {
             const miles = mileBreakdown[level];
             const pct = (miles / totalBarMiles) * 100;
@@ -124,16 +128,16 @@ export function RouteCard({ route, isSelected, onSelect }: RouteCardProps) {
           {nonZeroLevels.map((level) => (
             <span
               key={level}
-              className="inline-flex items-center gap-1 text-slate-300"
+              className="inline-flex items-center gap-1 text-slate-700"
             >
               <span
                 className="w-2 h-2 rounded-full inline-block"
                 style={{ backgroundColor: RISK_PALETTE[level].hex }}
               />
-              <span className="text-slate-400">
+              <span className="text-slate-500">
                 {RISK_PALETTE[level].label}:
               </span>
-              <span className="font-mono font-medium">
+              <span className="font-mono font-semibold text-slate-800">
                 {mileBreakdown[level].toFixed(0)} mi
               </span>
             </span>
@@ -142,9 +146,9 @@ export function RouteCard({ route, isSelected, onSelect }: RouteCardProps) {
       </div>
 
       {/* Final ETA Footer */}
-      <div className="text-[11px] text-slate-400 flex items-center justify-between pt-1.5 border-t border-slate-800/70 tabular-nums">
+      <div className="text-[11px] text-slate-500 flex items-center justify-between pt-1.5 border-t border-slate-100 tabular-nums">
         <span>ETA {etaFormatted.local}</span>
-        <span className="text-slate-500">
+        <span className="text-slate-400">
           {summary.checkpoint_count} checkpoints
         </span>
       </div>

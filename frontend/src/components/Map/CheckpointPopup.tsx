@@ -1,4 +1,4 @@
-import { CloudRain, CloudSnow, Wind, AlertTriangle } from "lucide-react";
+import { AlertTriangle, CloudRain, CloudSnow, Wind } from "lucide-react";
 import type { Checkpoint } from "../../types/routing";
 import { RISK_PALETTE } from "../../utils/colors";
 import { formatLocalAndUtcEta } from "../../utils/format";
@@ -16,13 +16,13 @@ export function CheckpointPopup({
   const eta = formatLocalAndUtcEta(checkpoint.eta);
 
   return (
-    <div className="bg-slate-950 text-slate-100 rounded-lg p-3 min-w-[240px] max-w-[290px] border border-slate-700/90 shadow-2xl text-xs space-y-2.5">
-      <div className="flex items-start justify-between gap-2">
+    <div className="bg-white text-slate-900 rounded-xl p-3.5 min-w-[245px] max-w-[295px] border border-slate-200 shadow-2xl text-xs space-y-2.5">
+      <div className="flex items-start justify-between gap-2 pr-4">
         <div>
-          <div className="text-[10px] uppercase tracking-wider text-slate-400 truncate max-w-[165px]">
+          <div className="text-[10px] font-medium uppercase tracking-wider text-slate-400 truncate max-w-[165px]">
             {routeName}
           </div>
-          <div className="text-sm font-semibold text-white">
+          <div className="text-sm font-bold text-slate-900">
             Mile {checkpoint.mile_marker.toFixed(1)}
           </div>
         </div>
@@ -33,31 +33,31 @@ export function CheckpointPopup({
         </span>
       </div>
 
-      <div className="text-[11px] bg-slate-900/90 rounded-md px-2 py-1.5 border border-slate-800 space-y-0.5">
-        <div className="text-slate-200 font-medium">Local: {eta.local}</div>
-        <div className="text-slate-400 font-mono text-[10px]">
+      <div className="text-[11px] bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-200/80 space-y-0.5">
+        <div className="text-slate-800 font-semibold">Local: {eta.local}</div>
+        <div className="text-slate-500 font-mono text-[10px]">
           UTC: {eta.utc}
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-1.5 text-center">
-        <div className="bg-slate-900 rounded-md py-1.5 px-1 border border-slate-800">
-          <Wind className="w-3.5 h-3.5 text-sky-400 mx-auto mb-0.5" />
-          <div className="font-mono font-semibold text-slate-100">
+        <div className="bg-slate-50 rounded-lg py-1.5 px-1 border border-slate-200/80">
+          <Wind className="w-3.5 h-3.5 text-[#1a73e8] mx-auto mb-0.5" />
+          <div className="font-mono font-bold text-slate-900">
             {checkpoint.wind_mph.toFixed(1)}
           </div>
           <div className="text-[10px] text-slate-500">mph</div>
         </div>
-        <div className="bg-slate-900 rounded-md py-1.5 px-1 border border-slate-800">
-          <CloudRain className="w-3.5 h-3.5 text-blue-400 mx-auto mb-0.5" />
-          <div className="font-mono font-semibold text-slate-100">
+        <div className="bg-slate-50 rounded-lg py-1.5 px-1 border border-slate-200/80">
+          <CloudRain className="w-3.5 h-3.5 text-blue-500 mx-auto mb-0.5" />
+          <div className="font-mono font-bold text-slate-900">
             {checkpoint.rain_in_hr.toFixed(2)}
           </div>
           <div className="text-[10px] text-slate-500">rain in/h</div>
         </div>
-        <div className="bg-slate-900 rounded-md py-1.5 px-1 border border-slate-800">
-          <CloudSnow className="w-3.5 h-3.5 text-indigo-300 mx-auto mb-0.5" />
-          <div className="font-mono font-semibold text-slate-100">
+        <div className="bg-slate-50 rounded-lg py-1.5 px-1 border border-slate-200/80">
+          <CloudSnow className="w-3.5 h-3.5 text-indigo-500 mx-auto mb-0.5" />
+          <div className="font-mono font-bold text-slate-900">
             {checkpoint.snow_in_hr.toFixed(2)}
           </div>
           <div className="text-[10px] text-slate-500">snow in/h</div>
@@ -65,12 +65,12 @@ export function CheckpointPopup({
       </div>
 
       {checkpoint.triggered_rules.length > 0 ? (
-        <div className="pt-1.5 border-t border-slate-800 space-y-1">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
-            <AlertTriangle className="w-3 h-3 text-amber-400" />
+        <div className="pt-1.5 border-t border-slate-100 space-y-1">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 flex items-center gap-1">
+            <AlertTriangle className="w-3 h-3 text-amber-500" />
             Triggered Rules
           </div>
-          <ul className="space-y-0.5 text-[11px] text-amber-200">
+          <ul className="space-y-0.5 text-[11px] text-slate-700">
             {checkpoint.triggered_rules.map((rule, i) => (
               <li key={i} className="leading-snug">
                 • {rule}
@@ -79,7 +79,7 @@ export function CheckpointPopup({
           </ul>
         </div>
       ) : (
-        <div className="text-[11px] text-emerald-400/90 pt-1 border-t border-slate-800">
+        <div className="text-[11px] text-emerald-700 font-medium pt-1.5 border-t border-slate-100">
           Clear conditions — no weather or load restrictions.
         </div>
       )}

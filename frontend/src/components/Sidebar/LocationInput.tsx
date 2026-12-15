@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, MapPin } from "lucide-react";
 import { searchLocations } from "../../api/client";
 import type { LocationPoint } from "../../types/routing";
 
@@ -104,7 +104,7 @@ export function LocationInput({
       {!compact && (
         <label
           htmlFor={id}
-          className="block text-[11px] font-medium uppercase tracking-wider text-slate-400 mb-1"
+          className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1"
         >
           {label}
         </label>
@@ -125,17 +125,17 @@ export function LocationInput({
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           autoComplete="off"
-          className="w-full bg-slate-950/80 border border-slate-700/70 rounded-lg px-3 pr-8 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-400 transition"
+          className="w-full bg-white border border-slate-200 rounded-lg px-3 pr-8 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1a73e8]/25 focus:border-[#1a73e8] transition shadow-xs"
         />
         {isLoading && (
-          <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-400 absolute right-2.5" />
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1a73e8] absolute right-2.5" />
         )}
       </div>
 
       {isOpen && suggestions.length > 0 && (
         <ul
           role="listbox"
-          className="absolute z-50 mt-1 w-full bg-slate-900 border border-slate-700 rounded-lg shadow-2xl max-h-52 overflow-y-auto divide-y divide-slate-800/80"
+          className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-xl max-h-52 overflow-y-auto divide-y divide-slate-100"
         >
           {suggestions.map((pt, idx) => (
             <li
@@ -148,12 +148,15 @@ export function LocationInput({
               }}
               className={`px-3 py-2 text-xs cursor-pointer flex items-center justify-between gap-2 transition ${
                 idx === activeIndex
-                  ? "bg-teal-500/20 text-teal-100"
-                  : "text-slate-200 hover:bg-slate-800"
+                  ? "bg-blue-50 text-[#1a73e8]"
+                  : "text-slate-700 hover:bg-slate-50"
               }`}
             >
-              <span className="truncate">{pt.label}</span>
-              <span className="text-[10px] text-slate-500 shrink-0 font-mono tabular-nums">
+              <span className="flex items-center gap-2 min-w-0">
+                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span className="truncate font-medium">{pt.label}</span>
+              </span>
+              <span className="text-[10px] text-slate-400 shrink-0 font-mono tabular-nums">
                 {pt.lat.toFixed(2)}, {pt.lng.toFixed(2)}
               </span>
             </li>

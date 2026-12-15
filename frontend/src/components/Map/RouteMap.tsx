@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Layers, LocateFixed } from "lucide-react";
 import maplibregl, {
   type GeoJSONSource,
   type Map as MapLibreMap,
+  type StyleSpecification,
 } from "maplibre-gl";
 import type {
   Checkpoint,
@@ -11,11 +13,58 @@ import type {
   RouteOption,
 } from "../../types/routing";
 import { RISK_PALETTE } from "../../utils/colors";
+import { formatDurationMinutes } from "../../utils/format";
 import { CheckpointPopup } from "./CheckpointPopup";
 
-const DEFAULT_STYLE_URL =
+type BaseMapMode = "map" | "satellite" | "dark";
+
+const LIGHT_MAP_STYLE =
   import.meta.env.VITE_MAP_STYLE_URL ||
+  "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
+
+const DARK_MAP_STYLE =
   "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
+
+const SATELLITE_STYLE: StyleSpecification = {
+  version: 8,
+  glyphs: "https://tiles.basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf",
+  sources: {
+    "esri-satellite": {
+      type: "raster",
+      tiles: [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      ],
+      tileSize: 256,
+      attribution: "Esri, Maxar",
+    },
+    "carto-labels": {
+      type: "raster",
+      tiles: [
+        "https://a.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}.png",
+      ],
+      tileSize: 256,
+    },
+  },
+  layers: [
+    {
+      id: "esri-satellite-layer",
+      type: "raster",
+      source: "esri-satellite",
+    },
+    {
+      id: "carto-labels-layer",
+      type: "raster",
+      source: "carto-labels",
+      paint: { "raster-opacity": 0.9 },
+    },
+  ],
+};
+
+function getStyleForMode(mode: BaseMapMode): string | StyleSpecification {
+  if (mode === "satellite") return SATELLITE_STYLE;
+  if (mode === "dark") return DARK_MAP_STYLE;
+  return LIGHT_MAP_STYLE;
+}
 
 const EMPTY_FC: GeoJSON.FeatureCollection = {
   type: "FeatureCollection",
@@ -73,6 +122,35 @@ function buildEndpointsGeoJson(
   };
 }
 
+function buildRouteCalloutsGeoJson(
+  routes: RouteOption[],
+  selectedRouteId: string | null
+): GeoJSON.FeatureCollection {
+  const fractions = [0.5, 0.36, 0.65];
+  return {
+    type: "FeatureCollection",
+    features: routes
+      .filter((r) => r.geometry.coordinates.length >= 2)
+      .map((r, idx) => {
+        const coords = r.geometry.coordinates;
+        const frac = fractions[idx % fractions.length];
+        const pt = coords[Math.min(coords.length - 1, Math.floor(coords.length * frac))];
+        const isSelected = r.id === selectedRouteId;
+        const dur = formatDurationMinutes(r.duration_minutes);
+        const tag = r.is_recommended ? `${dur} · Best` : dur;
+        return {
+          type: "Feature",
+          properties: {
+            routeId: r.id,
+            selected: isSelected,
+            label: tag,
+          },
+          geometry: { type: "Point", coordinates: pt },
+        };
+      }),
+  };
+}
+
 export function RouteMap({
   analysis,
   selectedRouteId,
@@ -90,11 +168,17 @@ export function RouteMap({
   const checkpointLookupRef = useRef<
     Map<number, { cp: Checkpoint; routeName: string; routeId: string }>
   >(new Map());
+
   const onSelectRouteRef = useRef(onSelectRoute);
   onSelectRouteRef.current = onSelectRoute;
 
-  const [mapReady, setMapReady] = useState(false);
+  const [baseMode, setBaseMode] = useState<BaseMapMode>("map");
+  const [styleRevision, setStyleRevision] = useState(0);
   const [activePopup, setActivePopup] = useState<ActivePopupState | null>(null);
+
+  // Keep latest props in refs so `style.load` re-syncs immediately after basemap toggle
+  const heatmapVisibleRef = useRef(heatmapVisible);
+  heatmapVisibleRef.current = heatmapVisible;
 
   if (!popupContainerRef.current && typeof document !== "undefined") {
     popupContainerRef.current = document.createElement("div");
@@ -122,12 +206,262 @@ export function RouteMap({
     };
   }, [analysis]);
 
+  const installCustomLayers = useCallback((map: MapLibreMap) => {
+    if (map.getSource("weather-heatmap")) return;
+
+    // 1. Weather Heatmap Source & Layer
+    map.addSource("weather-heatmap", {
+      type: "geojson",
+      data: EMPTY_FC,
+    });
+
+    map.addLayer({
+      id: "weather-heatmap-layer",
+      type: "heatmap",
+      source: "weather-heatmap",
+      layout: {
+        visibility: heatmapVisibleRef.current ? "visible" : "none",
+      },
+      paint: {
+        "heatmap-weight": ["coalesce", ["get", "weight"], 0],
+        "heatmap-intensity": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          2,
+          0.75,
+          8,
+          1.35,
+        ],
+        "heatmap-radius": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          3,
+          24,
+          6,
+          38,
+          9,
+          52,
+        ],
+        "heatmap-opacity": 0.65,
+        "heatmap-color": [
+          "interpolate",
+          ["linear"],
+          ["heatmap-density"],
+          0,
+          "rgba(0,0,0,0)",
+          0.2,
+          RISK_PALETTE.LOW.hex,
+          0.45,
+          RISK_PALETTE.MODERATE.hex,
+          0.65,
+          RISK_PALETTE.HIGH.hex,
+          0.85,
+          RISK_PALETTE.SEVERE.hex,
+          1.0,
+          RISK_PALETTE.NO_TRAVEL.hex,
+        ],
+      },
+    });
+
+    // 2. Google-Maps-style Routes (casing + fill for alternative & selected)
+    map.addSource("routes-source", {
+      type: "geojson",
+      data: EMPTY_FC,
+    });
+
+    map.addLayer({
+      id: "routes-alternative-casing",
+      type: "line",
+      source: "routes-source",
+      filter: ["!=", ["get", "routeId"], ""],
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: {
+        "line-color": "#64748b",
+        "line-width": 7,
+        "line-opacity": 0.55,
+      },
+    });
+
+    map.addLayer({
+      id: "routes-alternative",
+      type: "line",
+      source: "routes-source",
+      filter: ["!=", ["get", "routeId"], ""],
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: {
+        "line-color": "#cbd5e1",
+        "line-width": 4.5,
+        "line-opacity": 0.9,
+      },
+    });
+
+    map.addLayer({
+      id: "routes-selected-casing",
+      type: "line",
+      source: "routes-source",
+      filter: ["==", ["get", "routeId"], ""],
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: {
+        "line-color": "#174ea6",
+        "line-width": 10,
+        "line-opacity": 0.95,
+      },
+    });
+
+    map.addLayer({
+      id: "routes-selected",
+      type: "line",
+      source: "routes-source",
+      filter: ["==", ["get", "routeId"], ""],
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: {
+        "line-color": "#1a73e8",
+        "line-width": 6.5,
+        "line-opacity": 1,
+      },
+    });
+
+    // 3. Checkpoints Source & GPU Circle Layers (NO DOM markers)
+    map.addSource("checkpoints-source", {
+      type: "geojson",
+      data: EMPTY_FC,
+    });
+
+    const riskColorMatch: maplibregl.ExpressionSpecification = [
+      "match",
+      ["get", "risk_level"],
+      "LOW",
+      RISK_PALETTE.LOW.hex,
+      "MODERATE",
+      RISK_PALETTE.MODERATE.hex,
+      "HIGH",
+      RISK_PALETTE.HIGH.hex,
+      "SEVERE",
+      RISK_PALETTE.SEVERE.hex,
+      "NO_TRAVEL",
+      RISK_PALETTE.NO_TRAVEL.hex,
+      RISK_PALETTE.LOW.hex,
+    ];
+
+    map.addLayer({
+      id: "checkpoints-unselected",
+      type: "circle",
+      source: "checkpoints-source",
+      filter: ["!=", ["get", "routeId"], ""],
+      paint: {
+        "circle-color": riskColorMatch,
+        "circle-radius": 3.5,
+        "circle-opacity": 0.45,
+        "circle-stroke-width": 1.25,
+        "circle-stroke-color": "#ffffff",
+      },
+    });
+
+    map.addLayer({
+      id: "checkpoints-selected",
+      type: "circle",
+      source: "checkpoints-source",
+      filter: ["==", ["get", "routeId"], ""],
+      paint: {
+        "circle-color": riskColorMatch,
+        "circle-radius": [
+          "case",
+          ["boolean", ["feature-state", "hover"], false],
+          9.5,
+          5.5,
+        ],
+        "circle-opacity": 0.95,
+        "circle-stroke-width": 2,
+        "circle-stroke-color": "#ffffff",
+      },
+    });
+
+    // 4. Route Duration Callout Bubbles (WebGL symbol layer, max 3 route pills)
+    map.addSource("route-callouts-source", {
+      type: "geojson",
+      data: EMPTY_FC,
+    });
+
+    map.addLayer({
+      id: "route-callouts-pill",
+      type: "circle",
+      source: "route-callouts-source",
+      paint: {
+        "circle-radius": 0,
+      },
+    });
+
+    map.addLayer({
+      id: "route-callouts-text",
+      type: "symbol",
+      source: "route-callouts-source",
+      layout: {
+        "text-field": ["get", "label"],
+        "text-size": 12,
+        "text-font": ["Open Sans Bold", "Noto Sans Regular"],
+        "text-padding": 6,
+        "text-allow-overlap": true,
+      },
+      paint: {
+        "text-color": [
+          "case",
+          ["boolean", ["get", "selected"], false],
+          "#1a73e8",
+          "#334155",
+        ],
+        "text-halo-color": "#ffffff",
+        "text-halo-width": 3,
+      },
+    });
+
+    // 5. Origin & Destination Google-style Pins
+    map.addSource("endpoints-source", {
+      type: "geojson",
+      data: EMPTY_FC,
+    });
+
+    map.addLayer({
+      id: "endpoints-circle",
+      type: "circle",
+      source: "endpoints-source",
+      paint: {
+        "circle-radius": 11,
+        "circle-color": [
+          "match",
+          ["get", "kind"],
+          "origin",
+          "#059669",
+          "#ea4335",
+        ],
+        "circle-stroke-width": 3,
+        "circle-stroke-color": "#ffffff",
+      },
+    });
+
+    map.addLayer({
+      id: "endpoints-label",
+      type: "symbol",
+      source: "endpoints-source",
+      layout: {
+        "text-field": ["get", "label"],
+        "text-size": 11,
+        "text-font": ["Open Sans Bold", "Noto Sans Regular"],
+        "text-allow-overlap": true,
+      },
+      paint: {
+        "text-color": "#ffffff",
+      },
+    });
+  }, []);
+
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: DEFAULT_STYLE_URL,
+      style: LIGHT_MAP_STYLE,
       center: [-96.0, 39.5],
       zoom: 4,
       attributionControl: false,
@@ -142,279 +476,96 @@ export function RouteMap({
       "bottom-left"
     );
 
-    map.on("load", () => {
-      // 1. Weather Heatmap Layer
-      map.addSource("weather-heatmap", {
-        type: "geojson",
-        data: EMPTY_FC,
-      });
+    map.on("style.load", () => {
+      installCustomLayers(map);
+      setStyleRevision((r) => r + 1);
+    });
 
-      map.addLayer({
-        id: "weather-heatmap-layer",
-        type: "heatmap",
-        source: "weather-heatmap",
-        layout: {
-          visibility: heatmapVisible ? "visible" : "none",
-        },
-        paint: {
-          "heatmap-weight": ["coalesce", ["get", "weight"], 0],
-          "heatmap-intensity": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            2,
-            0.75,
-            8,
-            1.35,
-          ],
-          "heatmap-radius": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            3,
-            24,
-            6,
-            38,
-            9,
-            52,
-          ],
-          "heatmap-opacity": 0.65,
-          "heatmap-color": [
-            "interpolate",
-            ["linear"],
-            ["heatmap-density"],
-            0,
-            "rgba(0,0,0,0)",
-            0.2,
-            RISK_PALETTE.LOW.hex,
-            0.45,
-            RISK_PALETTE.MODERATE.hex,
-            0.65,
-            RISK_PALETTE.HIGH.hex,
-            0.85,
-            RISK_PALETTE.SEVERE.hex,
-            1.0,
-            RISK_PALETTE.NO_TRAVEL.hex,
-          ],
-        },
-      });
-
-      // 2. Routes Source & Layers (filtered dynamically by routeId)
-      map.addSource("routes-source", {
-        type: "geojson",
-        data: EMPTY_FC,
-      });
-
-      map.addLayer({
-        id: "routes-alternative",
-        type: "line",
-        source: "routes-source",
-        filter: ["!=", ["get", "routeId"], ""],
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: {
-          "line-color": "#64748b",
-          "line-width": 4,
-          "line-opacity": 0.65,
-          "line-dasharray": [2, 1.5],
-        },
-      });
-
-      map.addLayer({
-        id: "routes-selected-casing",
-        type: "line",
-        source: "routes-source",
-        filter: ["==", ["get", "routeId"], ""],
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: {
-          "line-color": "#020617",
-          "line-width": 9,
-          "line-opacity": 0.85,
-        },
-      });
-
-      map.addLayer({
-        id: "routes-selected",
-        type: "line",
-        source: "routes-source",
-        filter: ["==", ["get", "routeId"], ""],
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: {
-          "line-color": "#38bdf8",
-          "line-width": 5.5,
-          "line-opacity": 0.95,
-        },
-      });
-
-      // 3. Checkpoints Source & GPU Circle Layers (NO DOM markers)
-      map.addSource("checkpoints-source", {
-        type: "geojson",
-        data: EMPTY_FC,
-      });
-
-      const riskColorMatch: maplibregl.ExpressionSpecification = [
-        "match",
-        ["get", "risk_level"],
-        "LOW",
-        RISK_PALETTE.LOW.hex,
-        "MODERATE",
-        RISK_PALETTE.MODERATE.hex,
-        "HIGH",
-        RISK_PALETTE.HIGH.hex,
-        "SEVERE",
-        RISK_PALETTE.SEVERE.hex,
-        "NO_TRAVEL",
-        RISK_PALETTE.NO_TRAVEL.hex,
-        RISK_PALETTE.LOW.hex,
-      ];
-
-      map.addLayer({
-        id: "checkpoints-unselected",
-        type: "circle",
-        source: "checkpoints-source",
-        filter: ["!=", ["get", "routeId"], ""],
-        paint: {
-          "circle-color": riskColorMatch,
-          "circle-radius": 3.5,
-          "circle-opacity": 0.35,
-          "circle-stroke-width": 1,
-          "circle-stroke-color": "#0f172a",
-        },
-      });
-
-      map.addLayer({
-        id: "checkpoints-selected",
-        type: "circle",
-        source: "checkpoints-source",
-        filter: ["==", ["get", "routeId"], ""],
-        paint: {
-          "circle-color": riskColorMatch,
-          "circle-radius": [
-            "case",
-            ["boolean", ["feature-state", "hover"], false],
-            9,
-            5.5,
-          ],
-          "circle-opacity": 0.95,
-          "circle-stroke-width": 2,
-          "circle-stroke-color": "#0f172a",
-        },
-      });
-
-      // 4. Origin & Destination WebGL Pins
-      map.addSource("endpoints-source", {
-        type: "geojson",
-        data: EMPTY_FC,
-      });
-
-      map.addLayer({
-        id: "endpoints-circle",
-        type: "circle",
-        source: "endpoints-source",
-        paint: {
-          "circle-radius": 10,
-          "circle-color": [
-            "match",
-            ["get", "kind"],
-            "origin",
-            "#10b981",
-            "#f43f5e",
-          ],
-          "circle-stroke-width": 2.5,
-          "circle-stroke-color": "#ffffff",
-        },
-      });
-
-      map.addLayer({
-        id: "endpoints-label",
-        type: "symbol",
-        source: "endpoints-source",
-        layout: {
-          "text-field": ["get", "label"],
-          "text-size": 11,
-          "text-allow-overlap": true,
-        },
-        paint: {
-          "text-color": "#ffffff",
-        },
-      });
-
-      // Hover state on active checkpoints
-      map.on("mousemove", "checkpoints-selected", (e) => {
-        map.getCanvas().style.cursor = "pointer";
-        const feat = e.features?.[0];
-        if (!feat || feat.id === undefined) return;
-        if (hoveredIdRef.current !== null) {
-          map.setFeatureState(
-            { source: "checkpoints-source", id: hoveredIdRef.current },
-            { hover: false }
-          );
-        }
-        hoveredIdRef.current = feat.id;
+    // Hover state on active checkpoints
+    map.on("mousemove", "checkpoints-selected", (e) => {
+      map.getCanvas().style.cursor = "pointer";
+      const feat = e.features?.[0];
+      if (!feat || feat.id === undefined) return;
+      if (hoveredIdRef.current !== null) {
         map.setFeatureState(
-          { source: "checkpoints-source", id: feat.id },
-          { hover: true }
+          { source: "checkpoints-source", id: hoveredIdRef.current },
+          { hover: false }
         );
-      });
-
-      map.on("mouseleave", "checkpoints-selected", () => {
-        map.getCanvas().style.cursor = "";
-        if (hoveredIdRef.current !== null) {
-          map.setFeatureState(
-            { source: "checkpoints-source", id: hoveredIdRef.current },
-            { hover: false }
-          );
-          hoveredIdRef.current = null;
-        }
-      });
-
-      const handleCheckpointClick = (
-        e: maplibregl.MapLayerMouseEvent,
-        switchRouteFirst: boolean
-      ) => {
-        const feat = e.features?.[0];
-        if (!feat || typeof feat.id !== "number") return;
-        const entry = checkpointLookupRef.current.get(feat.id);
-        if (!entry) return;
-
-        if (switchRouteFirst) {
-          onSelectRouteRef.current(entry.routeId);
-        }
-        const coords = (feat.geometry as GeoJSON.Point).coordinates as [
-          number,
-          number
-        ];
-        setActivePopup({
-          checkpoint: entry.cp,
-          routeName: entry.routeName,
-          lngLat: coords,
-        });
-      };
-
-      map.on("click", "checkpoints-selected", (e) =>
-        handleCheckpointClick(e, false)
+      }
+      hoveredIdRef.current = feat.id;
+      map.setFeatureState(
+        { source: "checkpoints-source", id: feat.id },
+        { hover: true }
       );
-      map.on("click", "checkpoints-unselected", (e) =>
-        handleCheckpointClick(e, true)
-      );
+    });
 
-      map.on("click", "routes-alternative", (e) => {
+    map.on("mouseleave", "checkpoints-selected", () => {
+      map.getCanvas().style.cursor = "";
+      if (hoveredIdRef.current !== null) {
+        map.setFeatureState(
+          { source: "checkpoints-source", id: hoveredIdRef.current },
+          { hover: false }
+        );
+        hoveredIdRef.current = null;
+      }
+    });
+
+    const handleCheckpointClick = (
+      e: maplibregl.MapLayerMouseEvent,
+      switchRouteFirst: boolean
+    ) => {
+      const feat = e.features?.[0];
+      if (!feat || typeof feat.id !== "number") return;
+      const entry = checkpointLookupRef.current.get(feat.id);
+      if (!entry) return;
+
+      if (switchRouteFirst) {
+        onSelectRouteRef.current(entry.routeId);
+      }
+      const coords = (feat.geometry as GeoJSON.Point).coordinates as [
+        number,
+        number
+      ];
+      setActivePopup({
+        checkpoint: entry.cp,
+        routeName: entry.routeName,
+        lngLat: coords,
+      });
+    };
+
+    map.on("click", "checkpoints-selected", (e) =>
+      handleCheckpointClick(e, false)
+    );
+    map.on("click", "checkpoints-unselected", (e) =>
+      handleCheckpointClick(e, true)
+    );
+
+    for (const altLayer of [
+      "routes-alternative",
+      "routes-alternative-casing",
+      "route-callouts-text",
+    ]) {
+      map.on("click", altLayer, (e) => {
         const routeId = e.features?.[0]?.properties?.routeId as
           | string
           | undefined;
         if (routeId) onSelectRouteRef.current(routeId);
       });
+    }
 
-      for (const layerId of ["routes-alternative", "checkpoints-unselected"]) {
-        map.on("mouseenter", layerId, () => {
-          map.getCanvas().style.cursor = "pointer";
-        });
-        map.on("mouseleave", layerId, () => {
-          map.getCanvas().style.cursor = "";
-        });
-      }
-
-      setMapReady(true);
-    });
+    for (const hoverLayer of [
+      "routes-alternative",
+      "routes-alternative-casing",
+      "checkpoints-unselected",
+      "route-callouts-text",
+    ]) {
+      map.on("mouseenter", hoverLayer, () => {
+        map.getCanvas().style.cursor = "pointer";
+      });
+      map.on("mouseleave", hoverLayer, () => {
+        map.getCanvas().style.cursor = "";
+      });
+    }
 
     mapRef.current = map;
 
@@ -424,12 +575,42 @@ export function RouteMap({
       map.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [installCustomLayers]);
+
+  // Switch basemap style cleanly (Map / Satellite / Dark)
+  function handleSwitchBaseMode(nextMode: BaseMapMode) {
+    if (nextMode === baseMode) return;
+    setBaseMode(nextMode);
+    const map = mapRef.current;
+    if (map) {
+      map.setStyle(getStyleForMode(nextMode));
+    }
+  }
+
+  const fitSelectedOrAllRoutes = useCallback(() => {
+    const map = mapRef.current;
+    if (!map || !analysis || analysis.routes.length === 0) return;
+
+    const targetRoute =
+      analysis.routes.find((r) => r.id === selectedRouteId) ??
+      analysis.routes[0];
+    if (!targetRoute || targetRoute.geometry.coordinates.length === 0) return;
+
+    const bounds = new maplibregl.LngLatBounds();
+    for (const coord of targetRoute.geometry.coordinates) {
+      bounds.extend(coord as [number, number]);
+    }
+    map.fitBounds(bounds, {
+      padding: { top: 80, bottom: 140, left: 60, right: 80 },
+      duration: 550,
+      maxZoom: 11,
+    });
+  }, [analysis, selectedRouteId]);
 
   // Sync React portal Popup onto MapLibre map when activePopup changes
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady || !popupContainerRef.current) return;
+    if (!map || styleRevision === 0 || !popupContainerRef.current) return;
 
     if (popupRef.current) {
       popupRef.current.remove();
@@ -455,12 +636,12 @@ export function RouteMap({
       );
     });
     popupRef.current = popup;
-  }, [activePopup, mapReady]);
+  }, [activePopup, styleRevision]);
 
-  // Populate static GeoJSON sources only when `analysis` changes (zero work on route switch)
+  // Populate static GeoJSON sources when `analysis` or basemap style updates
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady) return;
+    if (!map || styleRevision === 0) return;
 
     const routesSource = map.getSource("routes-source") as
       | GeoJSONSource
@@ -513,15 +694,27 @@ export function RouteMap({
       features: cpFeatures,
     });
     endpointsSource?.setData(buildEndpointsGeoJson(analysis));
-  }, [analysis, mapReady]);
+  }, [analysis, styleRevision]);
 
-  // Switch active route filter + smooth fitBounds without re-serializing GeoJSON
+  // Update lightweight route duration pills + switch active route filter + smooth fitBounds
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady) return;
+    if (!map || styleRevision === 0) return;
+
+    const calloutsSource = map.getSource("route-callouts-source") as
+      | GeoJSONSource
+      | undefined;
+    calloutsSource?.setData(
+      analysis ? buildRouteCalloutsGeoJson(analysis.routes, selectedRouteId) : EMPTY_FC
+    );
 
     const activeId = selectedRouteId ?? "";
     if (map.getLayer("routes-alternative")) {
+      map.setFilter("routes-alternative-casing", [
+        "!=",
+        ["get", "routeId"],
+        activeId,
+      ]);
       map.setFilter("routes-alternative", ["!=", ["get", "routeId"], activeId]);
       map.setFilter("routes-selected-casing", [
         "==",
@@ -541,38 +734,25 @@ export function RouteMap({
       ]);
     }
 
-    if (!analysis) return;
-    const targetRoute =
-      analysis.routes.find((r) => r.id === selectedRouteId) ??
-      analysis.routes[0];
-    if (targetRoute && targetRoute.geometry.coordinates.length > 0) {
-      const bounds = new maplibregl.LngLatBounds();
-      for (const coord of targetRoute.geometry.coordinates) {
-        bounds.extend(coord as [number, number]);
-      }
-      map.fitBounds(bounds, {
-        padding: { top: 80, bottom: 135, left: 60, right: 80 },
-        duration: 550,
-        maxZoom: 11,
-      });
-    }
-  }, [analysis, selectedRouteId, mapReady]);
+    fitSelectedOrAllRoutes();
+  }, [analysis, selectedRouteId, styleRevision, fitSelectedOrAllRoutes]);
 
   // Toggle heatmap layer visibility cleanly
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady || !map.getLayer("weather-heatmap-layer")) return;
+    if (!map || styleRevision === 0 || !map.getLayer("weather-heatmap-layer"))
+      return;
     map.setLayoutProperty(
       "weather-heatmap-layer",
       "visibility",
       heatmapVisible ? "visible" : "none"
     );
-  }, [heatmapVisible, mapReady]);
+  }, [heatmapVisible, styleRevision]);
 
   // Zero-network, requestAnimationFrame-throttled heatmap frame updates
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !mapReady) return;
+    if (!map || styleRevision === 0) return;
     const source = map.getSource("weather-heatmap") as
       | GeoJSONSource
       | undefined;
@@ -611,11 +791,52 @@ export function RouteMap({
       source.setData(featureCollection);
       rafRef.current = null;
     });
-  }, [heatmapGeoJsonTemplate, heatmapMetric, heatmapFrameIndex, mapReady]);
+  }, [heatmapGeoJsonTemplate, heatmapMetric, heatmapFrameIndex, styleRevision]);
 
   return (
-    <>
+    <div className="relative w-full h-full">
       <div ref={containerRef} className="w-full h-full" />
+
+      {/* Google Maps-style Bottom-Left Map Style Switcher */}
+      <div className="absolute bottom-8 left-3 z-10 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl p-1 shadow-lg flex items-center gap-0.5 text-[11px] font-medium">
+        <Layers className="w-3.5 h-3.5 text-slate-400 mx-1.5" />
+        {(
+          [
+            { id: "map", label: "Map" },
+            { id: "satellite", label: "Satellite" },
+            { id: "dark", label: "Dark" },
+          ] as const
+        ).map((item) => {
+          const active = baseMode === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSwitchBaseMode(item.id)}
+              className={`px-2.5 py-1 rounded-lg transition ${
+                active
+                  ? "bg-[#1a73e8] text-white font-semibold shadow-xs"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Google Maps-style Bottom-Right Recenter Button */}
+      {analysis && (
+        <button
+          type="button"
+          onClick={fitSelectedOrAllRoutes}
+          title="Recenter selected route"
+          className="absolute bottom-[86px] right-[10px] z-10 w-[29px] h-[29px] rounded-lg bg-white border border-slate-200 shadow-md flex items-center justify-center text-slate-700 hover:bg-slate-50 hover:text-[#1a73e8] transition"
+        >
+          <LocateFixed className="w-4 h-4" />
+        </button>
+      )}
+
       {activePopup &&
         popupContainerRef.current &&
         createPortal(
@@ -625,6 +846,6 @@ export function RouteMap({
           />,
           popupContainerRef.current
         )}
-    </>
+    </div>
   );
 }

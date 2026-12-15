@@ -38,7 +38,7 @@ export function ForecastSlider({
     if (!isPlaying || maxIndex <= 0) return;
     const timer = window.setInterval(() => {
       onChangeFrame((prev) => (prev >= maxIndex ? 0 : prev + 1));
-    }, 220); // ~4.5 fps
+    }, 220);
     return () => window.clearInterval(timer);
   }, [isPlaying, maxIndex, onChangeFrame]);
 
@@ -50,7 +50,7 @@ export function ForecastSlider({
   const formattedTime = formatSliderTimestamp(currentIso, frameIndex);
 
   return (
-    <div className="bg-slate-950/92 backdrop-blur-md border border-slate-800 rounded-2xl px-4 py-3 shadow-2xl w-[min(92vw,680px)] space-y-2.5">
+    <div className="bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-4 py-3 shadow-2xl w-[min(92vw,680px)] space-y-2.5 text-slate-800">
       {/* Top Row: Visibility, Metric Switcher, Timestamp Readout */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -59,8 +59,8 @@ export function ForecastSlider({
             onClick={onToggleVisible}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
               visible
-                ? "bg-sky-500/20 border-sky-400/50 text-sky-200"
-                : "bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200"
+                ? "bg-blue-50 border-[#1a73e8]/40 text-[#1a73e8]"
+                : "bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-800"
             }`}
           >
             {visible ? (
@@ -71,8 +71,8 @@ export function ForecastSlider({
             Heatmap {visible ? "On" : "Off"}
           </button>
 
-          <div className="inline-flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5">
-            <Layers className="w-3.5 h-3.5 text-slate-500 mx-1.5 hidden sm:block" />
+          <div className="inline-flex items-center bg-slate-100 border border-slate-200 rounded-lg p-0.5">
+            <Layers className="w-3.5 h-3.5 text-slate-400 mx-1.5 hidden sm:block" />
             {METRICS.map((item) => {
               const active = metric === item.id;
               return (
@@ -82,8 +82,8 @@ export function ForecastSlider({
                   onClick={() => onChangeMetric(item.id)}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition ${
                     active
-                      ? "bg-slate-700 text-white shadow-sm"
-                      : "text-slate-400 hover:text-slate-200"
+                      ? "bg-white text-slate-900 shadow-sm font-semibold"
+                      : "text-slate-600 hover:text-slate-900"
                   }`}
                 >
                   {item.label}
@@ -93,7 +93,7 @@ export function ForecastSlider({
           </div>
         </div>
 
-        <div className="text-xs font-mono font-semibold text-sky-300 bg-slate-900/90 px-2.5 py-1 rounded-md border border-slate-800">
+        <div className="text-xs font-mono font-semibold text-[#1a73e8] bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200/80 tabular-nums">
           {formattedTime}
         </div>
       </div>
@@ -103,8 +103,10 @@ export function ForecastSlider({
         <button
           type="button"
           onClick={onTogglePlay}
-          aria-label={isPlaying ? "Pause forecast animation" : "Play forecast animation"}
-          className="w-8 h-8 rounded-full bg-sky-500 hover:bg-sky-400 text-slate-950 flex items-center justify-center shrink-0 transition shadow-md shadow-sky-500/20"
+          aria-label={
+            isPlaying ? "Pause forecast animation" : "Play forecast animation"
+          }
+          className="w-8 h-8 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] text-white flex items-center justify-center shrink-0 transition shadow-md shadow-blue-600/20"
         >
           {isPlaying ? (
             <Pause className="w-4 h-4 fill-current" />
@@ -114,7 +116,7 @@ export function ForecastSlider({
         </button>
 
         <div className="flex-1 flex items-center gap-2.5">
-          <span className="text-[10px] font-mono text-slate-400 w-5">0h</span>
+          <span className="text-[10px] font-mono text-slate-500 w-5">0h</span>
           <input
             type="range"
             min={0}
@@ -123,9 +125,9 @@ export function ForecastSlider({
             value={frameIndex}
             aria-label="Forecast hour offset"
             onChange={(e) => onChangeFrame(Number(e.target.value))}
-            className="w-full accent-sky-400 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+            className="w-full accent-[#1a73e8] cursor-pointer h-1.5 bg-slate-200 rounded-lg"
           />
-          <span className="text-[10px] font-mono text-slate-400 w-8 text-right">
+          <span className="text-[10px] font-mono text-slate-500 w-8 text-right">
             +{maxIndex}h
           </span>
         </div>

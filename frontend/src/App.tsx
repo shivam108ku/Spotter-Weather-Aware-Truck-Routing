@@ -23,7 +23,7 @@ import {
 function SpotterLogo() {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="w-8 h-8 rounded-lg bg-[#063b49] border border-teal-400/30 flex items-center justify-center shadow-inner">
+      <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center">
         <svg
           width="20"
           height="14"
@@ -33,7 +33,7 @@ function SpotterLogo() {
         >
           <circle cx="5" cy="6" r="3" fill="#ef4444" />
           <circle cx="12" cy="10" r="2.5" fill="#99f6e4" />
-          <circle cx="19" cy="10" r="2.5" fill="#cbd5e1" />
+          <circle cx="19" cy="10" r="2.5" fill="#e2e8f0" />
         </svg>
       </div>
       <div>
@@ -41,12 +41,12 @@ function SpotterLogo() {
           <h1 className="text-base font-bold tracking-tight text-white leading-none">
             spotter
           </h1>
-          <span className="text-[10px] font-medium uppercase tracking-widest text-teal-300/90">
+          <span className="text-[10px] font-semibold uppercase tracking-widest text-teal-300">
             Routing
           </span>
         </div>
-        <p className="text-[11px] text-slate-400 mt-0.5">
-          Weather-Aware Dispatch
+        <p className="text-[11px] text-teal-100/75 mt-0.5">
+          Weather-Aware Truck Dispatch
         </p>
       </div>
     </div>
@@ -119,21 +119,21 @@ export function App() {
   }
 
   return (
-    <div className="h-screen w-screen overflow-hidden flex bg-slate-950 text-slate-100">
+    <div className="h-screen w-screen overflow-hidden flex bg-slate-100 text-slate-900">
       {/* Left Dispatch Sidebar */}
       <aside
         className={`${
           sidebarOpen ? "w-full sm:w-[390px] lg:w-[410px]" : "w-0"
-        } shrink-0 h-full bg-slate-950 border-r border-slate-800/90 flex flex-col transition-all duration-200 overflow-hidden z-20`}
+        } shrink-0 h-full bg-white border-r border-slate-200 flex flex-col transition-all duration-200 overflow-hidden z-20 shadow-lg`}
       >
-        {/* Spotter Brand Header */}
-        <header className="px-4 py-3 bg-gradient-to-r from-[#042f3c] via-slate-950 to-slate-950 border-b border-slate-800/90 flex items-center justify-between shrink-0">
+        {/* Spotter Deep-Teal Brand Header */}
+        <header className="px-4 py-3 bg-[#042f3c] flex items-center justify-between shrink-0">
           <SpotterLogo />
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
             title="Collapse sidebar"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 sm:hidden"
+            className="p-1.5 rounded-lg text-teal-100 hover:text-white hover:bg-white/10 sm:hidden"
           >
             <PanelLeftClose className="w-4 h-4" />
           </button>
@@ -148,10 +148,10 @@ export function App() {
             onSubmit={handleAnalyze}
           />
 
-          <div className="pt-3 border-t border-slate-800/80">
+          <div className="pt-3 border-t border-slate-200">
             <div className="flex items-center justify-between mb-2.5">
-              <h2 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Route Comparison
+              <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Route Options
               </h2>
               {analysis && (
                 <span className="text-[11px] text-slate-500 tabular-nums">
@@ -172,15 +172,15 @@ export function App() {
         </div>
       </aside>
 
-      {/* Right Interactive Map Canvas */}
-      <main className="flex-1 relative h-full bg-slate-900">
+      {/* Right Google-Style Interactive Map Canvas */}
+      <main className="flex-1 relative h-full bg-[#e5e7eb]">
         {!sidebarOpen && (
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
-            className="absolute top-3 left-3 z-20 px-3 py-2 rounded-lg bg-slate-950/90 border border-slate-800 text-slate-200 hover:text-white flex items-center gap-1.5 text-xs font-medium shadow-lg"
+            className="absolute top-3 left-3 z-20 px-3 py-2 rounded-xl bg-white/95 border border-slate-200 text-slate-800 hover:text-[#1a73e8] flex items-center gap-1.5 text-xs font-semibold shadow-lg"
           >
-            <PanelLeftOpen className="w-4 h-4 text-teal-400" />
+            <PanelLeftOpen className="w-4 h-4 text-[#1a73e8]" />
             Trip Planner
           </button>
         )}
@@ -197,22 +197,22 @@ export function App() {
         {/* Top-Center No-Travel Banner & Notices */}
         <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-2 pointer-events-none max-w-[90%] sm:max-w-lg">
           {analysis?.all_routes_no_travel && (
-            <div className="pointer-events-auto bg-purple-950/95 border border-purple-400/60 text-purple-100 px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs backdrop-blur-md">
-              <AlertTriangle className="w-5 h-5 text-purple-300 shrink-0" />
+            <div className="pointer-events-auto bg-purple-900/95 border border-purple-400 text-white px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs backdrop-blur-md">
+              <AlertTriangle className="w-5 h-5 text-purple-200 shrink-0" />
               <div>
-                <div className="font-bold uppercase tracking-wide text-purple-200">
+                <div className="font-bold uppercase tracking-wide">
                   No Travel / Delay Departure Recommended
                 </div>
-                <div className="text-purple-100/90">
-                  All candidate routes encounter a No-Travel wind or precipitation hazard for this load.
+                <div className="text-purple-100">
+                  Every candidate route encounters a No-Travel wind or precipitation hazard for this load.
                 </div>
               </div>
             </div>
           )}
 
           {analysis && analysis.meta.warnings.length > 0 && (
-            <div className="pointer-events-auto bg-slate-950/85 border border-slate-700/80 text-slate-300 px-3 py-1 rounded-full text-[11px] flex items-center gap-1.5 backdrop-blur-md shadow">
-              <Info className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+            <div className="pointer-events-auto bg-white/95 border border-slate-200 text-slate-600 px-3 py-1 rounded-full text-[11px] flex items-center gap-1.5 backdrop-blur-md shadow-md">
+              <Info className="w-3.5 h-3.5 text-[#1a73e8] shrink-0" />
               <span className="truncate">{analysis.meta.warnings[0]}</span>
             </div>
           )}

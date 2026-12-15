@@ -12,7 +12,7 @@ body,
   overflow: hidden;
 }
 
-/* Remove default white MapLibre popup shell so dark CheckpointPopup renders cleanly */
+/* Clean Google-Maps style MapLibre popup shell */
 .spotter-popup .maplibregl-popup-content {
   background: transparent;
   padding: 0;
@@ -20,18 +20,29 @@ body,
 }
 
 .spotter-popup .maplibregl-popup-close-button {
-  color: #94a3b8;
-  font-size: 16px;
-  right: 6px;
-  top: 4px;
+  color: #64748b;
+  font-size: 17px;
+  right: 8px;
+  top: 6px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 9999px;
 }
 
 .spotter-popup .maplibregl-popup-close-button:hover {
-  color: #f8fafc;
-  background: transparent;
+  color: #0f172a;
+  background: #f1f5f9;
 }
 
 .spotter-popup .maplibregl-popup-tip {
-  border-top-color: #020617;
-  border-bottom-color: #020617;
+  border-top-color: #ffffff;
+  border-bottom-color: #ffffff;
+}
+
+/* Google-style bottom-right MapLibre zoom controls */
+.maplibregl-ctrl-group {
+  border-radius: 10px !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.14) !important;
+  border: 1px solid #e2e8f0 !important;
+  overflow: hidden;
 }
