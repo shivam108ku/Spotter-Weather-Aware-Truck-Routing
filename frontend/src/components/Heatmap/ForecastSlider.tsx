@@ -109,7 +109,7 @@ export function ForecastSlider({
   const scale = METRIC_SCALES[metric];
 
   return (
-    <div className="pointer-events-auto bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-4 py-3 shadow-2xl w-full max-w-[700px] space-y-2.5 text-slate-800">
+    <div className="pointer-events-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 rounded-2xl px-4 py-3 shadow-2xl w-full max-w-[700px] space-y-2.5 text-slate-800 dark:text-slate-100">
       {/* Header Row: Title + Controls + Live Status */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap">
@@ -119,8 +119,8 @@ export function ForecastSlider({
             title="Show or hide the weather cloud overlay"
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
               visible
-                ? "bg-blue-50 border-[#1a73e8]/40 text-[#1a73e8]"
-                : "bg-slate-100 border-slate-200 text-slate-500 hover:text-slate-800"
+                ? "bg-blue-50 dark:bg-sky-500/20 border-[#1a73e8]/40 dark:border-sky-400/50 text-[#1a73e8] dark:text-sky-200"
+                : "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
             }`}
           >
             {visible ? (
@@ -131,7 +131,7 @@ export function ForecastSlider({
             {visible ? "Weather Layer On" : "Weather Layer Off"}
           </button>
 
-          <div className="inline-flex items-center bg-slate-100 border border-slate-200 rounded-lg p-0.5">
+          <div className="inline-flex items-center bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg p-0.5">
             {METRICS.map((item) => {
               const active = metric === item.id;
               return (
@@ -141,8 +141,8 @@ export function ForecastSlider({
                   onClick={() => onChangeMetric(item.id)}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition ${
                     active
-                      ? "bg-white text-slate-900 shadow-sm font-semibold"
-                      : "text-slate-600 hover:text-slate-900"
+                      ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm font-semibold"
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   {item.label}
@@ -153,14 +153,14 @@ export function ForecastSlider({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200 tabular-nums">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 tabular-nums">
             <span
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: statusInfo.dotColor }}
             />
             {statusInfo.text}
           </span>
-          <div className="text-xs font-mono font-semibold text-[#1a73e8] bg-blue-50 px-2.5 py-1 rounded-md border border-blue-200/80 tabular-nums">
+          <div className="text-xs font-mono font-semibold text-[#1a73e8] dark:text-sky-300 bg-blue-50 dark:bg-sky-950/60 px-2.5 py-1 rounded-md border border-blue-200/80 dark:border-sky-500/40 tabular-nums">
             {formattedTime}
           </div>
         </div>
@@ -175,7 +175,7 @@ export function ForecastSlider({
           aria-label={
             isPlaying ? "Pause forecast animation" : "Play forecast animation"
           }
-          className="w-8 h-8 rounded-full bg-[#1a73e8] hover:bg-[#1557b0] text-white flex items-center justify-center shrink-0 transition shadow-md shadow-blue-600/20"
+          className="w-8 h-8 rounded-full bg-[#1a73e8] dark:bg-sky-500 hover:bg-[#1557b0] dark:hover:bg-sky-400 text-white dark:text-slate-950 flex items-center justify-center shrink-0 transition shadow-md shadow-blue-600/20"
         >
           {isPlaying ? (
             <Pause className="w-4 h-4 fill-current" />
@@ -186,7 +186,7 @@ export function ForecastSlider({
 
         <div className="flex-1 space-y-1">
           <div className="flex items-center gap-2.5">
-            <span className="text-[10px] font-semibold text-slate-500 w-7">
+            <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 w-7">
               Now
             </span>
             <input
@@ -197,9 +197,9 @@ export function ForecastSlider({
               value={frameIndex}
               aria-label="Forecast hour offset"
               onChange={(e) => onChangeFrame(Number(e.target.value))}
-              className="w-full accent-[#1a73e8] cursor-pointer h-1.5 bg-slate-200 rounded-lg"
+              className="w-full accent-[#1a73e8] dark:accent-sky-400 cursor-pointer h-1.5 bg-slate-200 dark:bg-slate-700 rounded-lg"
             />
-            <span className="text-[10px] font-semibold text-slate-500 w-8 text-right">
+            <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 w-8 text-right">
               +{maxIndex}h
             </span>
           </div>
@@ -207,21 +207,21 @@ export function ForecastSlider({
       </div>
 
       {/* Friendly Inline Color Scale + Helper Hint */}
-      <div className="pt-1 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="pt-1 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-1 max-w-[340px]">
           <div className="w-full">
             <div
               className="h-1.5 w-full rounded-full"
               style={{ background: scale.gradient }}
             />
-            <div className="flex justify-between text-[9.5px] text-slate-500 font-medium mt-0.5">
+            <div className="flex justify-between text-[9.5px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
               {scale.stops.map((stop) => (
                 <span key={stop}>{stop}</span>
               ))}
             </div>
           </div>
         </div>
-        <div className="text-[10px] text-slate-400">
+        <div className="text-[10px] text-slate-400 dark:text-slate-400">
           48h forecast preview • Click any route dot for exact weather
         </div>
       </div>

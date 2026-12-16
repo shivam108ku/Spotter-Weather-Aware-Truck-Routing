@@ -145,6 +145,8 @@ interface RouteMapProps {
   analysis: RouteAnalyzeResponse | null;
   selectedRouteId: string | null;
   onSelectRoute: (routeId: string) => void;
+  baseMode: BaseMapMode;
+  onChangeBaseMode: (mode: BaseMapMode) => void;
   heatmapVisible?: boolean;
   heatmapMetric?: HeatmapMetric;
   heatmapFrameIndex?: number;
@@ -240,6 +242,8 @@ export function RouteMap({
   analysis,
   selectedRouteId,
   onSelectRoute,
+  baseMode,
+  onChangeBaseMode,
   heatmapVisible = true,
   heatmapMetric = "risk",
   heatmapFrameIndex = 0,
@@ -257,13 +261,14 @@ export function RouteMap({
   const onSelectRouteRef = useRef(onSelectRoute);
   onSelectRouteRef.current = onSelectRoute;
 
-  const [baseMode, setBaseMode] = useState<BaseMapMode>("map");
   const [styleRevision, setStyleRevision] = useState(0);
   const [activePopup, setActivePopup] = useState<ActivePopupState | null>(null);
   const [hoveredGridPoint, setHoveredGridPoint] =
     useState<HoveredGridPoint | null>(null);
 
   // Keep latest props in refs so `style.load` re-syncs immediately after basemap toggle
+  const baseModeRef = useRef(baseMode);
+  baseModeRef.current = baseMode;
   const heatmapVisibleRef = useRef(heatmapVisible);
   heatmapVisibleRef.current = heatmapVisible;
   const heatmapMetricRef = useRef(heatmapMetric);
@@ -298,6 +303,26 @@ export function RouteMap({
 
   const installCustomLayers = useCallback((map: MapLibreMap) => {
     if (map.getSource("weather-heatmap")) return;
+    const isDark = baseModeRef.current === "dark";
+
+    // Lift Carto Dark Matter low-contrast state borders, water, and land so routes & roads stay readable
+    if (isDark) {
+      if (map.getLayer("background")) {
+        map.setPaintProperty("background", "background-color", "#111827");
+      }
+      if (map.getLayer("water")) {
+        map.setPaintProperty("water", "fill-color", "#1e293b");
+      }
+      if (map.getLayer("boundary_state")) {
+        map.setPaintProperty("boundary_state", "line-color", "#64748b");
+      }
+      if (map.getLayer("boundary_country_inner")) {
+        map.setPaintProperty("boundary_country_inner", "line-color", "#94a3b8");
+      }
+      if (map.getLayer("place_state")) {
+        map.setPaintProperty("place_state", "text-color", "#cbd5e1");
+      }
+    }
 
     // 1. Weather Heatmap Source & Calibrated Layer (prevents Low false accumulation)
     map.addSource("weather-heatmap", {
@@ -338,7 +363,7 @@ export function RouteMap({
           8,
           82,
         ],
-        "heatmap-opacity": 0.56,
+        "heatmap-opacity": isDark ? 0.72 : 0.56,
         "heatmap-color": getHeatmapColorExpression(heatmapMetricRef.current),
       },
     });
@@ -389,9 +414,9 @@ export function RouteMap({
       filter: ["!=", ["get", "routeId"], ""],
       layout: { "line-join": "round", "line-cap": "round" },
       paint: {
-        "line-color": "#64748b",
+        "line-color": isDark ? "#0f172a" : "#64748b",
         "line-width": 7,
-        "line-opacity": 0.55,
+        "line-opacity": isDark ? 0.8 : 0.55,
       },
     });
 
@@ -402,7 +427,7 @@ export function RouteMap({
       filter: ["!=", ["get", "routeId"], ""],
       layout: { "line-join": "round", "line-cap": "round" },
       paint: {
-        "line-color": "#cbd5e1",
+        "line-color": isDark ? "#94a3b8" : "#cbd5e1",
         "line-width": 4.5,
         "line-opacity": 0.9,
       },
@@ -415,7 +440,7 @@ export function RouteMap({
       filter: ["==", ["get", "routeId"], ""],
       layout: { "line-join": "round", "line-cap": "round" },
       paint: {
-        "line-color": "#174ea6",
+        "line-color": isDark ? "#020617" : "#174ea6",
         "line-width": 10,
         "line-opacity": 0.95,
       },
@@ -428,7 +453,7 @@ export function RouteMap({
       filter: ["==", ["get", "routeId"], ""],
       layout: { "line-join": "round", "line-cap": "round" },
       paint: {
-        "line-color": "#1a73e8",
+        "line-color": isDark ? "#38bdf8" : "#1a73e8",
         "line-width": 6.5,
         "line-opacity": 1,
       },
@@ -464,9 +489,9 @@ export function RouteMap({
       paint: {
         "circle-color": riskColorMatch,
         "circle-radius": 3.5,
-        "circle-opacity": 0.45,
+        "circle-opacity": isDark ? 0.65 : 0.45,
         "circle-stroke-width": 1.25,
-        "circle-stroke-color": "#ffffff",
+        "circle-stroke-color": isDark ? "#0f172a" : "#ffffff",
       },
     });
 
@@ -488,7 +513,7 @@ export function RouteMap({
         ],
         "circle-opacity": 0.95,
         "circle-stroke-width": 1.5,
-        "circle-stroke-color": "#ffffff",
+        "circle-stroke-color": isDark ? "#0f172a" : "#ffffff",
       },
     });
 
@@ -522,10 +547,10 @@ export function RouteMap({
         "text-color": [
           "case",
           ["boolean", ["get", "selected"], false],
-          "#1a73e8",
-          "#334155",
+          isDark ? "#38bdf8" : "#1a73e8",
+          isDark ? "#f1f5f9" : "#334155",
         ],
-        "text-halo-color": "#ffffff",
+        "text-halo-color": isDark ? "#0f172a" : "#ffffff",
         "text-halo-width": 3,
       },
     });
@@ -741,7 +766,8 @@ export function RouteMap({
   // Switch basemap style cleanly (Map / Dark) without losing custom layers
   function handleSwitchBaseMode(nextMode: BaseMapMode) {
     if (nextMode === baseMode) return;
-    setBaseMode(nextMode);
+    baseModeRef.current = nextMode;
+    onChangeBaseMode(nextMode);
     const map = mapRef.current;
     if (map) {
       map.setStyle(getStyleForMode(nextMode), { diff: false });
@@ -1017,12 +1043,12 @@ export function RouteMap({
 
       {/* Live Hover Exact Heatmap Location Inspector (0 network calls) */}
       {hoveredGridPoint && (
-        <div className="absolute bottom-28 sm:bottom-36 left-3 z-20 pointer-events-none bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl px-3 py-2 shadow-lg text-[11px] text-slate-800 space-y-0.5 tabular-nums">
-          <div className="font-semibold text-slate-900">
+        <div className="absolute bottom-28 sm:bottom-36 left-3 z-20 pointer-events-none bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 shadow-lg text-[11px] text-slate-800 dark:text-slate-100 space-y-0.5 tabular-nums">
+          <div className="font-semibold text-slate-900 dark:text-white">
             Exact Grid Weather ({hoveredGridPoint.lat.toFixed(2)}°,{" "}
             {hoveredGridPoint.lng.toFixed(2)}°)
           </div>
-          <div className="flex items-center gap-2.5 text-slate-600">
+          <div className="flex items-center gap-2.5 text-slate-600 dark:text-slate-300">
             <span>
               Risk: <strong>{hoveredGridPoint.risk}/5</strong>
             </span>
@@ -1037,7 +1063,7 @@ export function RouteMap({
       )}
 
       {/* Google Maps-style Top-Right Map Style Switcher (stacked cleanly below Legend) */}
-      <div className="absolute top-3 sm:top-[224px] right-3 z-10 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl p-1 shadow-lg flex items-center gap-0.5 text-[11px] font-medium">
+      <div className="absolute top-3 sm:top-[224px] right-3 z-10 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 rounded-xl p-1 shadow-lg flex items-center gap-0.5 text-[11px] font-medium">
         <Layers className="w-3.5 h-3.5 text-slate-400 mx-1.5" />
         {(
           [
@@ -1053,8 +1079,8 @@ export function RouteMap({
               onClick={() => handleSwitchBaseMode(item.id)}
               className={`px-2.5 py-1 rounded-lg transition ${
                 active
-                  ? "bg-[#1a73e8] text-white font-semibold shadow-xs"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  ? "bg-[#1a73e8] dark:bg-sky-500 text-white dark:text-slate-950 font-semibold shadow-xs"
+                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
               {item.label}
@@ -1069,7 +1095,7 @@ export function RouteMap({
           type="button"
           onClick={fitSelectedOrAllRoutes}
           title="Recenter selected route"
-          className="absolute bottom-[86px] right-[10px] z-10 w-[29px] h-[29px] rounded-lg bg-white border border-slate-200 shadow-md flex items-center justify-center text-slate-700 hover:bg-slate-50 hover:text-[#1a73e8] transition"
+          className="absolute bottom-[86px] right-[10px] z-10 w-[29px] h-[29px] rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-md flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-[#1a73e8] dark:hover:text-sky-400 transition"
         >
           <LocateFixed className="w-4 h-4" />
         </button>

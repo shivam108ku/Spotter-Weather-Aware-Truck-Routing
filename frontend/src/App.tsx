@@ -70,6 +70,7 @@ export function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mapTheme, setMapTheme] = useState<"map" | "dark">("map");
 
   const [heatmapFrameIndex, setHeatmapFrameIndex] = useState(0);
   const [heatmapPlaying, setHeatmapPlaying] = useState(false);
@@ -175,14 +176,18 @@ export function App() {
       </aside>
 
       {/* Right Google-Style Interactive Map Canvas */}
-      <main className="flex-1 relative h-full bg-[#e5e7eb]">
+      <main
+        className={`flex-1 relative h-full ${
+          mapTheme === "dark" ? "dark bg-slate-900" : "bg-[#e5e7eb]"
+        }`}
+      >
         {!sidebarOpen && (
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
-            className="absolute top-3 left-3 z-20 px-3 py-2 rounded-xl bg-white/95 border border-slate-200 text-slate-800 hover:text-[#1a73e8] flex items-center gap-1.5 text-xs font-semibold shadow-lg"
+            className="absolute top-3 left-3 z-20 px-3 py-2 rounded-xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:text-[#1a73e8] flex items-center gap-1.5 text-xs font-semibold shadow-lg"
           >
-            <PanelLeftOpen className="w-4 h-4 text-[#1a73e8]" />
+            <PanelLeftOpen className="w-4 h-4 text-[#1a73e8] dark:text-sky-400" />
             Trip Planner
           </button>
         )}
@@ -191,6 +196,8 @@ export function App() {
           analysis={analysis}
           selectedRouteId={selectedRouteId}
           onSelectRoute={setSelectedRouteId}
+          baseMode={mapTheme}
+          onChangeBaseMode={setMapTheme}
           heatmapVisible={heatmapVisible}
           heatmapMetric={heatmapMetric}
           heatmapFrameIndex={heatmapFrameIndex}
@@ -213,8 +220,8 @@ export function App() {
           )}
 
           {analysis && analysis.meta.warnings.length > 0 && (
-            <div className="pointer-events-auto max-w-full bg-white/95 border border-slate-200 text-slate-600 px-3 py-1 rounded-full text-[11px] flex items-center gap-1.5 backdrop-blur-md shadow-md">
-              <Info className="w-3.5 h-3.5 text-[#1a73e8] shrink-0" />
+            <div className="pointer-events-auto max-w-full bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 px-3 py-1 rounded-full text-[11px] flex items-center gap-1.5 backdrop-blur-md shadow-md">
+              <Info className="w-3.5 h-3.5 text-[#1a73e8] dark:text-sky-400 shrink-0" />
               <span className="truncate">{analysis.meta.warnings[0]}</span>
             </div>
           )}
