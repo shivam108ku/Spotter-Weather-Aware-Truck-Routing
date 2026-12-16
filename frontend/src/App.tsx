@@ -234,7 +234,7 @@ export function App() {
 
         {/* Bottom-Center 0-48h Forecast Slider Dock */}
         {analysis && analysis.heatmap.timestamps.length > 0 && (
-          <div className="absolute bottom-3 left-3 right-12 z-10 flex justify-center pointer-events-none">
+          <div className="absolute bottom-3 left-11 right-12 z-10 flex justify-center pointer-events-none">
             <ForecastSlider
               timestamps={analysis.heatmap.timestamps}
               points={analysis.heatmap.points}

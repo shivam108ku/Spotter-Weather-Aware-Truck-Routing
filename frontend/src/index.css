@@ -43,6 +43,20 @@ body,
   border-bottom-color: #ffffff;
 }
 
+.dark .spotter-popup .maplibregl-popup-tip {
+  border-top-color: #0f172a;
+  border-bottom-color: #0f172a;
+}
+
+.dark .spotter-popup .maplibregl-popup-close-button {
+  color: #94a3b8;
+}
+
+.dark .spotter-popup .maplibregl-popup-close-button:hover {
+  color: #f8fafc;
+  background: #1e293b;
+}
+
 /* Google-style bottom-right MapLibre zoom controls */
 .maplibregl-ctrl-group {
   border-radius: 10px !important;

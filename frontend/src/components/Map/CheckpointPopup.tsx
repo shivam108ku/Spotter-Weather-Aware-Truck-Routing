@@ -34,7 +34,7 @@ function getSnowLevel(s: number): RiskLevel {
 
 function metricCardClasses(level: RiskLevel): string {
   if (level === "LOW") {
-    return "bg-slate-50 border-slate-200/80 text-slate-900";
+    return "bg-slate-50 dark:bg-slate-800/80 border-slate-200/80 dark:border-slate-700 text-slate-900 dark:text-slate-100";
   }
   const spec = RISK_PALETTE[level];
   return `${spec.badgeBg} ${spec.badgeBorder} ${spec.badgeText}`;
@@ -52,13 +52,13 @@ export function CheckpointPopup({
   const snowLevel = getSnowLevel(checkpoint.snow_in_hr);
 
   return (
-    <div className="bg-white text-slate-900 rounded-xl p-3.5 min-w-[260px] max-w-[305px] border border-slate-200 shadow-2xl text-xs space-y-2.5">
+    <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl p-3.5 min-w-[260px] max-w-[305px] border border-slate-200 dark:border-slate-700 shadow-2xl text-xs space-y-2.5">
       <div className="flex items-start justify-between gap-2 pr-4">
         <div>
           <div className="text-[10px] font-medium uppercase tracking-wider text-slate-400 truncate max-w-[175px]">
             {routeName}
           </div>
-          <div className="text-sm font-bold text-slate-900">
+          <div className="text-sm font-bold text-slate-900 dark:text-white">
             Mile {checkpoint.mile_marker.toFixed(1)}
           </div>
         </div>
@@ -69,9 +69,11 @@ export function CheckpointPopup({
         </span>
       </div>
 
-      <div className="text-[11px] bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-200/80 space-y-0.5">
-        <div className="text-slate-800 font-semibold">Arrival: {eta.local}</div>
-        <div className="text-slate-500 font-mono text-[10px]">
+      <div className="text-[11px] bg-slate-50 dark:bg-slate-800/80 rounded-lg px-2.5 py-1.5 border border-slate-200/80 dark:border-slate-700 space-y-0.5">
+        <div className="text-slate-800 dark:text-slate-100 font-semibold">
+          Arrival: {eta.local}
+        </div>
+        <div className="text-slate-500 dark:text-slate-400 font-mono text-[10px]">
           UTC: {eta.utc}
         </div>
       </div>
@@ -115,12 +117,12 @@ export function CheckpointPopup({
       </div>
 
       {checkpoint.triggered_rules.length > 0 ? (
-        <div className="pt-1.5 border-t border-slate-100 space-y-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 flex items-center gap-1">
+        <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-1">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1">
             <AlertTriangle className="w-3 h-3 text-amber-500" />
             Why This Risk Level
           </div>
-          <ul className="space-y-0.5 text-[11px] text-slate-700">
+          <ul className="space-y-0.5 text-[11px] text-slate-700 dark:text-slate-300">
             {checkpoint.triggered_rules.map((rule, i) => (
               <li key={i} className="leading-snug">
                 • {rule}
@@ -129,7 +131,7 @@ export function CheckpointPopup({
           </ul>
         </div>
       ) : (
-        <div className="text-[11px] text-emerald-700 font-medium pt-1.5 border-t border-slate-100">
+        <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium pt-1.5 border-t border-slate-100 dark:border-slate-800">
           Clear conditions — no weather or load restrictions.
         </div>
       )}
