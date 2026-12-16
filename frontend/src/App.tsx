@@ -62,6 +62,7 @@ export function App() {
     departureLocal: getDefaultDepartureLocalInput(),
     loadWeightLbs: 42000,
     sampleIntervalMiles: 25,
+    simulateStorm: false,
   }));
 
   const [analysis, setAnalysis] = useState<RouteAnalyzeResponse | null>(null);
@@ -95,6 +96,7 @@ export function App() {
           departure_time: localInputToUtcIso(active.departureLocal),
           load_weight_lbs: active.loadWeightLbs,
           sample_interval_miles: active.sampleIntervalMiles,
+          simulate_storm: active.simulateStorm,
         },
         controller.signal
       );
@@ -225,7 +227,7 @@ export function App() {
 
         {/* Bottom-Center 0-48h Forecast Slider Dock */}
         {analysis && analysis.heatmap.timestamps.length > 0 && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10">
+          <div className="absolute bottom-3 left-3 right-12 z-10 flex justify-center pointer-events-none">
             <ForecastSlider
               timestamps={analysis.heatmap.timestamps}
               points={analysis.heatmap.points}

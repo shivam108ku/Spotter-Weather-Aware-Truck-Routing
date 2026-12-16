@@ -238,3 +238,72 @@ def build_heatmap_timestamps(departure_time: datetime, hours: int = 49) -> list[
     )
     start_hour = dep_utc.replace(minute=0, second=0, microsecond=0)
     return [start_hour + timedelta(hours=h) for h in range(hours)]
+
+
+def generate_simulated_storm_weather(
+    coords: Sequence[tuple[float, float]],
+    origin: dict[str, Any],
+    destination: dict[str, Any],
+    departure_time: datetime,
+    hours: int = 72,
+) -> list[PointWeatherSeries]:
+    """Generate a deterministic moving winter storm across a corridor for demo testing."""
+    import math
+
+    dep_utc = (
+        departure_time.astimezone(timezone.utc)
+        if departure_time.tzinfo
+        else departure_time.replace(tzinfo=timezone.utc)
+    )
+    start_hour = dep_utc.replace(minute=0, second=0, microsecond=0)
+    timestamps = [start_hour + timedelta(hours=h) for h in range(hours)]
+
+    lat1, lng1 = float(origin["lat"]), float(origin["lng"])
+    lat2, lng2 = float(destination["lat"]), float(destination["lng"])
+    mid_lat = (lat1 + lat2) / 2.0
+    mid_lng = (lng1 + lng2) / 2.0
+    lat_span = max(2.5, abs(lat2 - lat1))
+    lng_span = max(4.0, abs(lng2 - lng1))
+
+    series_list: list[PointWeatherSeries] = []
+    for lat, lng in coords:
+        wind_arr: list[float] = []
+        rain_arr: list[float] = []
+        snow_arr: list[float] = []
+
+        for h in range(hours):
+            # Storm core drifts west-to-east over 48 hours through the northern/central corridor
+            progress = min(1.0, h / 48.0)
+            storm_lng = mid_lng - 0.25 * lng_span + 0.55 * lng_span * progress
+            storm_lat = mid_lat + 0.24 * lat_span - 0.14 * lat_span * progress
+
+            dx = (lng - storm_lng) / (0.28 * lng_span)
+            dy = (lat - storm_lat) / (0.42 * lat_span)
+            dist = math.hypot(dx, dy)
+
+            # Secondary rain squall trailing slightly south-east of the snow/wind core
+            rx = (lng - (storm_lng + 0.14 * lng_span)) / (0.26 * lng_span)
+            ry = (lat - (storm_lat - 0.30 * lat_span)) / (0.32 * lat_span)
+            rain_dist = math.hypot(rx, ry)
+
+            intensity = math.exp(-(dist * dist) * 1.45)
+            rain_intensity = math.exp(-(rain_dist * rain_dist) * 1.6)
+
+            wind_mph = round(12.0 + 37.5 * intensity, 1)  # Peaks ~49.5 mph
+            snow_in = round(max(0.0, 2.35 * intensity - 0.25), 2)  # Peaks ~2.10 in/hr
+            rain_in = round(max(0.0, 0.72 * rain_intensity - 0.08), 2)  # Peaks ~0.64 in/hr
+
+            wind_arr.append(wind_mph)
+            rain_arr.append(rain_in)
+            snow_arr.append(snow_in)
+
+        series_list.append(
+            PointWeatherSeries(
+                timestamps=timestamps,
+                wind_mph=wind_arr,
+                rain_in_hr=rain_arr,
+                snow_in_hr=snow_arr,
+            )
+        )
+
+    return series_list

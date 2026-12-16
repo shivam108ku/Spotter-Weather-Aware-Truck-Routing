@@ -30,6 +30,7 @@ export interface RouteAnalyzeRequest {
   departure_time: string;
   load_weight_lbs: number;
   sample_interval_miles: SampleIntervalMiles;
+  simulate_storm?: boolean;
 }
 
 export interface RouteAnalyzeMeta {

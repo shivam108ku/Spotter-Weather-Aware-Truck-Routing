@@ -54,3 +54,4 @@ class RouteAnalyzeRequestSerializer(serializers.Serializer):
     departure_time = serializers.DateTimeField()
     load_weight_lbs = serializers.FloatField(min_value=0.0, max_value=200000.0)
     sample_interval_miles = serializers.ChoiceField(choices=[10, 25, 50], default=25)
+    simulate_storm = serializers.BooleanField(default=False, required=False)

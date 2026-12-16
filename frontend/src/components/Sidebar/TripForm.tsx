@@ -1,4 +1,11 @@
-import { ArrowUpDown, Clock, Loader2, Navigation, Scale } from "lucide-react";
+import {
+  ArrowUpDown,
+  Clock,
+  CloudLightning,
+  Loader2,
+  Navigation,
+  Scale,
+} from "lucide-react";
 import type { LocationPoint, SampleIntervalMiles } from "../../types/routing";
 import { LocationInput } from "./LocationInput";
 
@@ -10,6 +17,7 @@ export interface TripFormValues {
   departureLocal: string;
   loadWeightLbs: number;
   sampleIntervalMiles: SampleIntervalMiles;
+  simulateStorm: boolean;
 }
 
 interface TripFormProps {
@@ -67,13 +75,14 @@ export function TripForm({
     });
   }
 
-  function applyDemoPreset(preset: DemoPreset) {
+  function applyDemoPreset(preset: DemoPreset, simulateStorm = false) {
     const next: TripFormValues = {
       ...values,
       originText: preset.origin.label,
       originPoint: preset.origin,
       destinationText: preset.destination.label,
       destinationPoint: preset.destination,
+      simulateStorm,
     };
     onChange(next);
     onSubmit(next);
@@ -99,22 +108,38 @@ export function TripForm({
       }}
       className="space-y-3"
     >
-      {/* Quick Demo Corridors */}
-      <div className="flex items-center gap-1.5 flex-wrap">
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mr-0.5">
-          Presets:
-        </span>
-        {DEMO_PRESETS.map((preset) => (
-          <button
-            key={preset.label}
-            type="button"
-            disabled={isLoading}
-            onClick={() => applyDemoPreset(preset)}
-            className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-[#1a73e8] border border-slate-200 hover:border-blue-200 transition disabled:opacity-50"
-          >
-            {preset.label}
-          </button>
-        ))}
+      {/* Quick Demo Corridors + High-Risk Storm Demo */}
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mr-0.5">
+            Live Presets:
+          </span>
+          {DEMO_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              disabled={isLoading}
+              onClick={() => applyDemoPreset(preset, false)}
+              className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-[#1a73e8] border border-slate-200 hover:border-blue-200 transition disabled:opacity-50"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          disabled={isLoading}
+          onClick={() => applyDemoPreset(DEMO_PRESETS[0], true)}
+          className={`w-full px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center justify-center gap-1.5 transition disabled:opacity-50 ${
+            values.simulateStorm
+              ? "bg-amber-50 border-amber-400 text-amber-900 ring-1 ring-amber-300"
+              : "bg-orange-50/70 hover:bg-orange-100/80 border-orange-200 text-orange-800"
+          }`}
+        >
+          <CloudLightning className="w-3.5 h-3.5 text-orange-600" />
+          Try High-Risk Storm Demo (Wind + Snow + Load Rules)
+        </button>
       </div>
 
       {/* Connected Google-Maps Style Origin & Destination Box */}
@@ -134,10 +159,20 @@ export function TripForm({
             selectedPoint={values.originPoint}
             compact
             onChangeText={(text) =>
-              onChange({ ...values, originText: text, originPoint: null })
+              onChange({
+                ...values,
+                originText: text,
+                originPoint: null,
+                simulateStorm: false,
+              })
             }
             onSelectPoint={(pt) =>
-              onChange({ ...values, originText: pt.label, originPoint: pt })
+              onChange({
+                ...values,
+                originText: pt.label,
+                originPoint: pt,
+                simulateStorm: false,
+              })
             }
           />
           <LocationInput
@@ -152,6 +187,7 @@ export function TripForm({
                 ...values,
                 destinationText: text,
                 destinationPoint: null,
+                simulateStorm: false,
               })
             }
             onSelectPoint={(pt) =>
@@ -159,6 +195,7 @@ export function TripForm({
                 ...values,
                 destinationText: pt.label,
                 destinationPoint: pt,
+                simulateStorm: false,
               })
             }
           />
@@ -291,7 +328,7 @@ export function TripForm({
         ) : (
           <>
             <Navigation className="w-4 h-4" />
-            Get Safest Routes
+            {values.simulateStorm ? "Re-run Storm Demo" : "Get Safest Routes"}
           </>
         )}
       </button>

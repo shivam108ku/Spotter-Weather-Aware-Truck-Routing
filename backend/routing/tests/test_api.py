@@ -263,3 +263,48 @@ def test_analyze_routes_returns_3_ranked_routes_and_49_frame_heatmap() -> None:
     assert len(pt0["hourly_risk"]) == 49
     assert len(pt0["hourly_wind"]) == 49
     assert len(pt0["hourly_precip"]) == 49
+
+
+def test_analyze_routes_simulate_storm_triggers_high_risk_and_load_rules() -> None:
+    client = Client()
+    candidates = [
+        RawRouteCandidate(
+            id="route-1",
+            name="Route 1 (via Northern I-80)",
+            distance_miles=920.0,
+            duration_minutes=800.0,
+            coordinates=[[-87.6298, 41.8781], [-95.9980, 41.4000], [-104.9903, 39.7392]],
+        ),
+        RawRouteCandidate(
+            id="route-2",
+            name="Route 2 (via Southern Detour)",
+            distance_miles=1010.0,
+            duration_minutes=910.0,
+            coordinates=[[-87.6298, 41.8781], [-96.5000, 37.5000], [-104.9903, 39.7392]],
+        ),
+    ]
+
+    with patch(
+        "routing.services.analyze.fetch_candidate_routes",
+        return_value=(candidates, []),
+    ):
+        resp = client.post(
+            "/api/routes/analyze/",
+            data={
+                "origin": {"label": "Chicago, IL", "lat": 41.8781, "lng": -87.6298},
+                "destination": {"label": "Denver, CO", "lat": 39.7392, "lng": -104.9903},
+                "departure_time": "2026-12-16T12:00:00Z",
+                "load_weight_lbs": 42000,
+                "sample_interval_miles": 25,
+                "simulate_storm": True,
+            },
+            content_type="application/json",
+        )
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["recommended_route_id"] == "route-2"
+    assert any("Storm Demo" in w for w in body["meta"]["warnings"])
+    northern = next(r for r in body["routes"] if r["id"] == "route-1")
+    assert northern["summary"]["no_travel_miles"] > 0 or northern["summary"]["severe_miles"] > 0
+    assert any(max(pt["hourly_risk"]) >= 4 for pt in body["heatmap"]["points"])

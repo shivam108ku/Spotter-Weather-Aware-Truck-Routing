@@ -1,4 +1,11 @@
-import { Award, Clock, Route as RouteIcon } from "lucide-react";
+import {
+  Award,
+  Clock,
+  CloudRain,
+  CloudSnow,
+  Route as RouteIcon,
+  Wind,
+} from "lucide-react";
 import type { RouteOption } from "../../types/routing";
 import { RISK_LEVEL_ORDER, RISK_PALETTE } from "../../utils/colors";
 import {
@@ -14,9 +21,18 @@ interface RouteCardProps {
 }
 
 export function RouteCard({ route, isSelected, onSelect }: RouteCardProps) {
-  const { summary } = route;
+  const { summary, checkpoints } = route;
   const maxSpec = RISK_PALETTE[summary.max_risk_level];
   const etaFormatted = formatLocalAndUtcEta(route.eta);
+
+  let peakWind = 0;
+  let peakRain = 0;
+  let peakSnow = 0;
+  for (const cp of checkpoints) {
+    if (cp.wind_mph > peakWind) peakWind = cp.wind_mph;
+    if (cp.rain_in_hr > peakRain) peakRain = cp.rain_in_hr;
+    if (cp.snow_in_hr > peakSnow) peakSnow = cp.snow_in_hr;
+  }
 
   const mileBreakdown: Record<(typeof RISK_LEVEL_ORDER)[number], number> = {
     LOW: summary.low_miles,
@@ -81,7 +97,7 @@ export function RouteCard({ route, isSelected, onSelect }: RouteCardProps) {
       </div>
 
       {/* Key Metrics */}
-      <div className="grid grid-cols-3 gap-2 text-xs mb-2.5 bg-slate-50 rounded-lg px-2.5 py-2 border border-slate-200/80 tabular-nums">
+      <div className="grid grid-cols-3 gap-2 text-xs mb-2 bg-slate-50 rounded-lg px-2.5 py-2 border border-slate-200/80 tabular-nums">
         <div>
           <div className="text-[10px] text-slate-500 uppercase flex items-center gap-1">
             <Clock className="w-3 h-3 text-slate-400" /> Drive
@@ -105,6 +121,46 @@ export function RouteCard({ route, isSelected, onSelect }: RouteCardProps) {
             <span className="text-slate-400 text-[10px]">/5</span>
           </div>
         </div>
+      </div>
+
+      {/* Peak Wind / Rain / Snow Pills */}
+      <div className="flex items-center gap-1.5 flex-wrap mb-2.5 text-[11px] tabular-nums">
+        <span
+          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border ${
+            peakWind >= 35
+              ? "bg-orange-50 border-orange-200 text-orange-800 font-semibold"
+              : peakWind >= 25
+              ? "bg-amber-50 border-amber-200 text-amber-800 font-medium"
+              : "bg-slate-100 border-slate-200 text-slate-600"
+          }`}
+        >
+          <Wind className="w-3 h-3" />
+          Peak {peakWind.toFixed(0)} mph
+        </span>
+
+        <span
+          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border ${
+            peakRain >= 0.25
+              ? "bg-blue-50 border-blue-200 text-blue-800 font-semibold"
+              : "bg-slate-100 border-slate-200 text-slate-600"
+          }`}
+        >
+          <CloudRain className="w-3 h-3" />
+          {peakRain > 0.01 ? `${peakRain.toFixed(2)} in/h` : "Dry"}
+        </span>
+
+        {peakSnow > 0.01 && (
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border ${
+              peakSnow >= 1.0
+                ? "bg-indigo-50 border-indigo-200 text-indigo-800 font-semibold"
+                : "bg-slate-100 border-slate-200 text-slate-700"
+            }`}
+          >
+            <CloudSnow className="w-3 h-3" />
+            Snow {peakSnow.toFixed(2)} in/h
+          </span>
+        )}
       </div>
 
       {/* Proportional Severity Bar */}

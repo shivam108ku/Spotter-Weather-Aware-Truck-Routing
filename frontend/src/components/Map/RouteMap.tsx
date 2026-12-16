@@ -375,10 +375,13 @@ export function RouteMap({
       paint: {
         "circle-color": riskColorMatch,
         "circle-radius": [
-          "case",
-          ["boolean", ["feature-state", "hover"], false],
-          9,
-          ["interpolate", ["linear"], ["zoom"], 4, 3.8, 7, 5.5],
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          4,
+          ["case", ["boolean", ["feature-state", "hover"], false], 8, 3.8],
+          7,
+          ["case", ["boolean", ["feature-state", "hover"], false], 9.5, 5.5],
         ],
         "circle-opacity": 0.95,
         "circle-stroke-width": 1.5,

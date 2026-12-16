@@ -112,7 +112,7 @@ export function ForecastSlider({
   const scale = METRIC_SCALES[metric];
 
   return (
-    <div className="bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-4 py-3 shadow-2xl w-[min(94vw,720px)] space-y-2.5 text-slate-800">
+    <div className="pointer-events-auto bg-white/95 backdrop-blur-md border border-slate-200 rounded-2xl px-4 py-3 shadow-2xl w-full max-w-[700px] space-y-2.5 text-slate-800">
       {/* Header Row: Title + Controls + Live Status */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap">

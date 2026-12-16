@@ -65,6 +65,7 @@ class AnalyzeRoutesView(APIView):
                 departure_time=validated["departure_time"],
                 load_weight_lbs=float(validated["load_weight_lbs"]),
                 sample_interval_miles=int(validated["sample_interval_miles"]),
+                simulate_storm=bool(validated.get("simulate_storm", False)),
             )
         except ServiceError as exc:
             return Response(

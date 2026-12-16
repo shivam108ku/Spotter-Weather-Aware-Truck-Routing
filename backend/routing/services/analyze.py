@@ -13,6 +13,7 @@ from routing.services.router import fetch_candidate_routes
 from routing.services.weather import (
     build_heatmap_timestamps,
     fetch_weather_for_points,
+    generate_simulated_storm_weather,
     interpolate_weather_at_eta,
 )
 
@@ -60,6 +61,7 @@ def analyze_trip(
     departure_time: datetime,
     load_weight_lbs: float,
     sample_interval_miles: int,
+    simulate_storm: bool = False,
 ) -> dict[str, Any]:
     """Resolve locations, fetch 3 routes + weather, score risks, and build heatmap."""
     dep_utc = (
@@ -102,7 +104,18 @@ def analyze_trip(
 
     grid_start = len(all_coords)
     all_coords.extend(corridor_points)
-    all_series = fetch_weather_for_points(all_coords)
+    if simulate_storm:
+        all_series = generate_simulated_storm_weather(
+            all_coords,
+            origin=origin,
+            destination=destination,
+            departure_time=dep_utc,
+        )
+        warnings = list(warnings) + [
+            "Simulated Storm Demo active: using synthetic severe winter storm data to demonstrate high-risk, wind, snow, and load rules."
+        ]
+    else:
+        all_series = fetch_weather_for_points(all_coords)
 
     forecast_clamped = False
     evaluated_routes: list[_EvaluatedRoute] = []
