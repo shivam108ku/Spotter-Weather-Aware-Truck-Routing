@@ -7,10 +7,16 @@ import pytest
 from django.core.cache import cache
 from django.test import Client
 
-from routing.services.exceptions import LocationNotFoundError, UpstreamTimeoutError
+from routing.services.exceptions import (
+    LocationNotFoundError,
+    UpstreamServiceError,
+    UpstreamTimeoutError,
+)
+from routing.services.geocoder import ResilientOpenGeocoder
 from routing.services.router import RawRouteCandidate, _collect_with_detours
 from routing.services.weather import (
     PointWeatherSeries,
+    _parse_met_no_payload,
     _parse_single_point_payload,
     fetch_weather_for_points,
 )
@@ -308,3 +314,55 @@ def test_analyze_routes_simulate_storm_triggers_high_risk_and_load_rules() -> No
     northern = next(r for r in body["routes"] if r["id"] == "route-1")
     assert northern["summary"]["no_travel_miles"] > 0 or northern["summary"]["severe_miles"] > 0
     assert any(max(pt["hourly_risk"]) >= 4 for pt in body["heatmap"]["points"])
+
+
+def test_resilient_geocoder_falls_back_when_photon_fails() -> None:
+    geocoder = ResilientOpenGeocoder()
+    fallback_hit = [{"label": "Chicago, Illinois, United States", "lat": 41.8756, "lng": -87.6244}]
+    with patch.object(
+        geocoder._adapters[0],
+        "search",
+        side_effect=UpstreamServiceError("Connection refused"),
+    ), patch.object(
+        geocoder._adapters[1],
+        "search",
+        return_value=fallback_hit,
+    ):
+        results = geocoder.search("Chicago, IL", limit=5)
+    assert results == fallback_hit
+
+
+def test_weather_falls_back_to_met_no_on_open_meteo_429() -> None:
+    dep = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
+    met_sample = {
+        "properties": {
+            "timeseries": [
+                {
+                    "time": "2026-12-16T12:00:00Z",
+                    "data": {
+                        "instant": {"details": {"wind_speed": 10.0, "air_temperature": -2.0}},
+                        "next_1_hours": {
+                            "summary": {"symbol_code": "snow"},
+                            "details": {"precipitation_amount": 25.4},
+                        },
+                    },
+                }
+            ]
+        }
+    }
+    parsed = _parse_met_no_payload(met_sample)
+    assert parsed.wind_mph[0] == pytest.approx(22.37, abs=0.05)
+    assert parsed.snow_in_hr[0] == pytest.approx(1.0, abs=0.01)
+    assert parsed.rain_in_hr[0] == 0.0
+
+    with patch(
+        "routing.services.weather._fetch_open_meteo_chunk",
+        side_effect=UpstreamServiceError("429 daily limit exceeded"),
+    ), patch(
+        "routing.services.weather._fetch_met_no_fallback",
+        return_value=[_make_series(dep, wind=18.0)],
+    ) as mock_met:
+        out = fetch_weather_for_points([(41.8781, -87.6298)])
+    assert len(out) == 1
+    assert out[0].wind_mph[0] == 18.0
+    assert mock_met.call_count == 1

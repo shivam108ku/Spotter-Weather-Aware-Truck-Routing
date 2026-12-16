@@ -1,4 +1,4 @@
-"""Geocoding adapter with OpenRouteService primary and Photon OSM fallback."""
+"""Geocoding adapter with ORS primary and Photon -> Nominatim -> Open-Meteo fallbacks."""
 
 from typing import Any, Callable, Protocol
 
@@ -9,6 +9,7 @@ from django.core.cache import cache
 from routing.services import has_ors_api_key
 from routing.services.exceptions import (
     LocationNotFoundError,
+    ServiceError,
     UpstreamServiceError,
     UpstreamTimeoutError,
 )
@@ -16,6 +17,9 @@ from routing.services.exceptions import (
 GEOCODE_CACHE_TTL_SECONDS = 1800  # 30 minutes
 ORS_GEOCODE_URL = "https://api.openrouteservice.org/geocode/autocomplete"
 PHOTON_GEOCODE_URL = "https://photon.komoot.io/api/"
+NOMINATIM_GEOCODE_URL = "https://nominatim.openstreetmap.org/search"
+OPEN_METEO_GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
+USER_AGENT = "SpotterTruckRouting/1.0 (https://github.com/shivam108ku/Spotter-Weather-Aware-Truck-Routing)"
 
 
 class GeocoderAdapter(Protocol):
@@ -43,7 +47,7 @@ def _fetch_geojson_locations(
     try:
         with httpx.Client(
             timeout=10.0,
-            headers={"User-Agent": "SpotterTruckRouting/1.0"},
+            headers={"User-Agent": USER_AGENT},
         ) as client:
             resp = client.get(url, params=params)
     except httpx.TimeoutException as exc:
@@ -96,7 +100,7 @@ class ORSGeocoderAdapter:
 
 
 class PhotonGeocoderAdapter:
-    """Zero-key OpenStreetMap Photon geocoder fallback."""
+    """Zero-key OpenStreetMap Photon geocoder."""
 
     def search(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
         return _fetch_geojson_locations(
@@ -107,11 +111,116 @@ class PhotonGeocoderAdapter:
         )
 
 
+class NominatimGeocoderAdapter:
+    """Zero-key OpenStreetMap Nominatim geocoder (Render-friendly fallback)."""
+
+    def search(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
+        try:
+            with httpx.Client(
+                timeout=10.0,
+                headers={"User-Agent": USER_AGENT},
+            ) as client:
+                resp = client.get(
+                    NOMINATIM_GEOCODE_URL,
+                    params={"q": query, "format": "json", "limit": limit},
+                )
+        except httpx.TimeoutException as exc:
+            raise UpstreamTimeoutError("Geocoding service timed out.") from exc
+        except httpx.HTTPError as exc:
+            raise UpstreamServiceError(f"Geocoding request failed: {exc}") from exc
+
+        if resp.status_code >= 400:
+            raise UpstreamServiceError(
+                "Nominatim geocoding failed.",
+                {"status_code": resp.status_code},
+            )
+
+        results: list[dict[str, Any]] = []
+        for item in resp.json()[:limit]:
+            results.append(
+                {
+                    "label": str(item.get("display_name") or query),
+                    "lat": round(float(item["lat"]), 6),
+                    "lng": round(float(item["lon"]), 6),
+                }
+            )
+        return results
+
+
+class OpenMeteoGeocoderAdapter:
+    """Zero-key Open-Meteo city geocoder (last-resort fallback)."""
+
+    def search(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
+        city_token = query.split(",")[0].strip()
+        if len(city_token) < 2:
+            return []
+        try:
+            with httpx.Client(
+                timeout=10.0,
+                headers={"User-Agent": USER_AGENT},
+            ) as client:
+                resp = client.get(
+                    OPEN_METEO_GEOCODE_URL,
+                    params={"name": city_token, "count": limit, "language": "en"},
+                )
+        except httpx.TimeoutException as exc:
+            raise UpstreamTimeoutError("Geocoding service timed out.") from exc
+        except httpx.HTTPError as exc:
+            raise UpstreamServiceError(f"Geocoding request failed: {exc}") from exc
+
+        if resp.status_code >= 400:
+            raise UpstreamServiceError(
+                "Open-Meteo geocoding failed.",
+                {"status_code": resp.status_code},
+            )
+
+        results: list[dict[str, Any]] = []
+        for item in resp.json().get("results", [])[:limit]:
+            parts = [
+                str(item[k]).strip()
+                for k in ("name", "admin1", "country")
+                if item.get(k)
+            ]
+            results.append(
+                {
+                    "label": ", ".join(parts) if parts else city_token,
+                    "lat": round(float(item["latitude"]), 6),
+                    "lng": round(float(item["longitude"]), 6),
+                }
+            )
+        return results
+
+
+class ResilientOpenGeocoder:
+    """Tries Photon, then falls back cleanly to Nominatim and Open-Meteo Geocoding."""
+
+    def __init__(self) -> None:
+        self._adapters: list[GeocoderAdapter] = [
+            PhotonGeocoderAdapter(),
+            NominatimGeocoderAdapter(),
+            OpenMeteoGeocoderAdapter(),
+        ]
+
+    def search(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
+        last_exc: ServiceError | None = None
+        for adapter in self._adapters:
+            try:
+                results = adapter.search(query, limit=limit)
+                if results:
+                    return results
+            except ServiceError as exc:
+                last_exc = exc
+                continue
+        if last_exc is not None:
+            raise last_exc
+        return []
+
+
 def get_geocoder_adapter() -> GeocoderAdapter:
     """Select configured geocoding provider."""
     if has_ors_api_key():
         return ORSGeocoderAdapter(settings.ORS_API_KEY)
-    return PhotonGeocoderAdapter()
+    return ResilientOpenGeocoder()
 
 
 def geocode_search(query: str, limit: int = 5) -> list[dict[str, Any]]:

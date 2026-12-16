@@ -1,20 +1,27 @@
-"""Batched Open-Meteo weather fetching, unit verification, and ETA interpolation."""
+"""Batched Open-Meteo weather fetching with MET Norway fallback & ETA interpolation."""
 
 from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+import math
 from typing import Any, Sequence
 
 import httpx
 from django.conf import settings
 from django.core.cache import cache
 
-from routing.services.exceptions import UpstreamServiceError, UpstreamTimeoutError
+from routing.services.exceptions import (
+    ServiceError,
+    UpstreamServiceError,
+    UpstreamTimeoutError,
+)
 
 WEATHER_CACHE_TTL_SECONDS = 1200  # 20 minutes
 OPEN_METEO_CHUNK_SIZE = 45
 MAX_WORKERS = 4
+MET_NO_URL = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+MET_NO_USER_AGENT = "SpotterTruckRouting/1.0 (https://github.com/shivam108ku/Spotter-Weather-Aware-Truck-Routing)"
 
 
 @dataclass(frozen=True)
@@ -139,14 +146,130 @@ def _fetch_open_meteo_chunk(
     raise UpstreamServiceError(f"Weather request failed: {last_exc}")
 
 
+def _parse_met_no_payload(payload: dict[str, Any]) -> PointWeatherSeries:
+    """Normalize MET Norway Locationforecast 2.0 compact JSON to mph and in/hr."""
+    props = payload.get("properties", {})
+    timeseries = props.get("timeseries", [])
+
+    timestamps: list[datetime] = []
+    wind_mph: list[float] = []
+    rain_in_hr: list[float] = []
+    snow_in_hr: list[float] = []
+
+    for entry in timeseries:
+        ts = _parse_utc_hour(entry["time"])
+        data = entry.get("data", {})
+        details = data.get("instant", {}).get("details", {})
+        wind_ms = float(details.get("wind_speed") or 0.0)
+        temp_c = float(details.get("air_temperature") or 10.0)
+
+        next_1h = data.get("next_1_hours", {})
+        next_6h = data.get("next_6_hours", {})
+        if next_1h:
+            precip_mm_hr = float(
+                next_1h.get("details", {}).get("precipitation_amount") or 0.0
+            )
+            symbol = str(next_1h.get("summary", {}).get("symbol_code") or "").lower()
+        elif next_6h:
+            precip_mm_hr = (
+                float(next_6h.get("details", {}).get("precipitation_amount") or 0.0) / 6.0
+            )
+            symbol = str(next_6h.get("summary", {}).get("symbol_code") or "").lower()
+        else:
+            precip_mm_hr = 0.0
+            symbol = ""
+
+        precip_in = max(0.0, precip_mm_hr) / 25.4
+        is_snow = "snow" in symbol or ("sleet" in symbol and temp_c <= 1.0) or (
+            precip_in > 0 and temp_c <= 0.0 and "rain" not in symbol
+        )
+
+        timestamps.append(ts)
+        wind_mph.append(round(max(0.0, wind_ms) * 2.23694, 2))
+        rain_in_hr.append(0.0 if is_snow else round(precip_in, 4))
+        snow_in_hr.append(round(precip_in, 4) if is_snow else 0.0)
+
+    return PointWeatherSeries(
+        timestamps=timestamps,
+        wind_mph=wind_mph,
+        rain_in_hr=rain_in_hr,
+        snow_in_hr=snow_in_hr,
+    )
+
+
+def _fetch_met_no_fallback(
+    coords: Sequence[tuple[float, float]],
+) -> list[PointWeatherSeries]:
+    """Fetch weather from MET Norway using 0.35-deg regional buckets when Open-Meteo is rate-limited."""
+    bucket_coords: list[tuple[float, float]] = []
+    bucket_keys: list[str] = []
+    coord_to_bucket: list[str] = []
+    seen: set[str] = set()
+
+    for lat, lng in coords:
+        b_lat = round(round(lat / 0.35) * 0.35, 3)
+        b_lng = round(round(lng / 0.35) * 0.35, 3)
+        b_key = f"metno:v1:{b_lat:.3f},{b_lng:.3f}"
+        coord_to_bucket.append(b_key)
+        if b_key not in seen:
+            seen.add(b_key)
+            bucket_keys.append(b_key)
+            bucket_coords.append((b_lat, b_lng))
+
+    bucket_series: dict[str, PointWeatherSeries] = {}
+    missing_buckets: list[tuple[str, tuple[float, float]]] = []
+    for b_key, b_pt in zip(bucket_keys, bucket_coords):
+        cached = cache.get(b_key)
+        if cached is not None:
+            bucket_series[b_key] = cached
+        else:
+            missing_buckets.append((b_key, b_pt))
+
+    if missing_buckets:
+        def fetch_one(
+            client: httpx.Client, item: tuple[str, tuple[float, float]]
+        ) -> tuple[str, PointWeatherSeries]:
+            b_key, (b_lat, b_lng) = item
+            try:
+                resp = client.get(
+                    MET_NO_URL,
+                    params={"lat": f"{b_lat:.4f}", "lon": f"{b_lng:.4f}"},
+                )
+            except httpx.TimeoutException as exc:
+                raise UpstreamTimeoutError("Fallback weather service timed out.") from exc
+            except httpx.HTTPError as exc:
+                raise UpstreamServiceError(f"Fallback weather failed: {exc}") from exc
+
+            if resp.status_code >= 400:
+                raise UpstreamServiceError(
+                    "Fallback weather upstream rejected the request.",
+                    {"status_code": resp.status_code},
+                )
+            return b_key, _parse_met_no_payload(resp.json())
+
+        with httpx.Client(
+            timeout=12.0,
+            headers={"User-Agent": MET_NO_USER_AGENT},
+            limits=httpx.Limits(max_connections=8, max_keepalive_connections=6),
+        ) as client:
+            with ThreadPoolExecutor(max_workers=min(6, len(missing_buckets))) as pool:
+                for b_key, series in pool.map(
+                    lambda item: fetch_one(client, item), missing_buckets
+                ):
+                    bucket_series[b_key] = series
+                    cache.set(b_key, series, timeout=WEATHER_CACHE_TTL_SECONDS)
+
+    return [bucket_series[b_key] for b_key in coord_to_bucket]
+
+
 def fetch_weather_for_points(
     coords: Sequence[tuple[float, float]],
 ) -> list[PointWeatherSeries]:
-    """Fetch and cache hourly weather series, deduplicating nearby coordinates."""
+    """Fetch and cache hourly weather series, falling back to MET Norway on 429/errors."""
     if not coords:
         return []
 
-    series_by_key: dict[str, PointWeatherSeries] = {}
+    series_by_key: dict[str, PointWeatherSeries | None] = {}
     point_keys: list[str] = []
     unique_missing_keys: list[str] = []
     unique_missing_coords: list[tuple[float, float]] = []
@@ -160,7 +283,7 @@ def fetch_weather_for_points(
         if cached is not None:
             series_by_key[key] = cached
         else:
-            series_by_key[key] = None  # reserve slot to dedupe duplicates
+            series_by_key[key] = None
             unique_missing_keys.append(key)
             unique_missing_coords.append((lat, lng))
 
@@ -170,15 +293,20 @@ def fetch_weather_for_points(
             for i in range(0, len(unique_missing_coords), OPEN_METEO_CHUNK_SIZE)
         ]
         fetched_series: list[PointWeatherSeries] = []
-        with httpx.Client(
-            timeout=15.0,
-            limits=httpx.Limits(max_connections=8, max_keepalive_connections=4),
-        ) as client:
-            with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(chunks))) as pool:
-                for chunk_result in pool.map(
-                    lambda c: _fetch_open_meteo_chunk(client, c), chunks
-                ):
-                    fetched_series.extend(chunk_result)
+        try:
+            with httpx.Client(
+                timeout=15.0,
+                limits=httpx.Limits(max_connections=8, max_keepalive_connections=4),
+            ) as client:
+                with ThreadPoolExecutor(
+                    max_workers=min(MAX_WORKERS, len(chunks))
+                ) as pool:
+                    for chunk_result in pool.map(
+                        lambda c: _fetch_open_meteo_chunk(client, c), chunks
+                    ):
+                        fetched_series.extend(chunk_result)
+        except ServiceError:
+            fetched_series = _fetch_met_no_fallback(unique_missing_coords)
 
         for key, series in zip(unique_missing_keys, fetched_series):
             series_by_key[key] = series
@@ -223,9 +351,15 @@ def interpolate_weather_at_eta(
     span = (t1 - t0).total_seconds()
     alpha = 0.0 if span <= 0 else (eta_utc - t0).total_seconds() / span
 
-    wind = series.wind_mph[idx] + alpha * (series.wind_mph[idx + 1] - series.wind_mph[idx])
-    rain = series.rain_in_hr[idx] + alpha * (series.rain_in_hr[idx + 1] - series.rain_in_hr[idx])
-    snow = series.snow_in_hr[idx] + alpha * (series.snow_in_hr[idx + 1] - series.snow_in_hr[idx])
+    wind = series.wind_mph[idx] + alpha * (
+        series.wind_mph[idx + 1] - series.wind_mph[idx]
+    )
+    rain = series.rain_in_hr[idx] + alpha * (
+        series.rain_in_hr[idx + 1] - series.rain_in_hr[idx]
+    )
+    snow = series.snow_in_hr[idx] + alpha * (
+        series.snow_in_hr[idx + 1] - series.snow_in_hr[idx]
+    )
     return round(wind, 1), round(rain, 2), round(snow, 2), False
 
 
@@ -248,8 +382,6 @@ def generate_simulated_storm_weather(
     hours: int = 72,
 ) -> list[PointWeatherSeries]:
     """Generate a deterministic moving winter storm across a corridor for demo testing."""
-    import math
-
     dep_utc = (
         departure_time.astimezone(timezone.utc)
         if departure_time.tzinfo
@@ -272,7 +404,6 @@ def generate_simulated_storm_weather(
         snow_arr: list[float] = []
 
         for h in range(hours):
-            # Storm core drifts west-to-east over 48 hours through the northern/central corridor
             progress = min(1.0, h / 48.0)
             storm_lng = mid_lng - 0.25 * lng_span + 0.55 * lng_span * progress
             storm_lat = mid_lat + 0.24 * lat_span - 0.14 * lat_span * progress
@@ -281,7 +412,6 @@ def generate_simulated_storm_weather(
             dy = (lat - storm_lat) / (0.42 * lat_span)
             dist = math.hypot(dx, dy)
 
-            # Secondary rain squall trailing slightly south-east of the snow/wind core
             rx = (lng - (storm_lng + 0.14 * lng_span)) / (0.26 * lng_span)
             ry = (lat - (storm_lat - 0.30 * lat_span)) / (0.32 * lat_span)
             rain_dist = math.hypot(rx, ry)
@@ -289,9 +419,9 @@ def generate_simulated_storm_weather(
             intensity = math.exp(-(dist * dist) * 1.45)
             rain_intensity = math.exp(-(rain_dist * rain_dist) * 1.6)
 
-            wind_mph = round(12.0 + 37.5 * intensity, 1)  # Peaks ~49.5 mph
-            snow_in = round(max(0.0, 2.35 * intensity - 0.25), 2)  # Peaks ~2.10 in/hr
-            rain_in = round(max(0.0, 0.72 * rain_intensity - 0.08), 2)  # Peaks ~0.64 in/hr
+            wind_mph = round(12.0 + 37.5 * intensity, 1)
+            snow_in = round(max(0.0, 2.35 * intensity - 0.25), 2)
+            rain_in = round(max(0.0, 0.72 * rain_intensity - 0.08), 2)
 
             wind_arr.append(wind_mph)
             rain_arr.append(rain_in)
