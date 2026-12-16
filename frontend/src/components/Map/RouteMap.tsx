@@ -28,6 +28,64 @@ function getStyleForMode(mode: BaseMapMode): string {
   return mode === "dark" ? DARK_MAP_STYLE : LIGHT_MAP_STYLE;
 }
 
+function getHeatmapColorExpression(
+  metric: HeatmapMetric
+): maplibregl.ExpressionSpecification {
+  if (metric === "wind") {
+    return [
+      "interpolate",
+      ["linear"],
+      ["heatmap-density"],
+      0,
+      "rgba(56, 189, 248, 0)",
+      0.22,
+      "rgba(56, 189, 248, 0.62)",
+      0.48,
+      "rgba(234, 179, 8, 0.80)",
+      0.7,
+      "rgba(249, 115, 22, 0.88)",
+      0.88,
+      "rgba(239, 68, 68, 0.92)",
+      1.0,
+      "rgba(168, 85, 247, 0.96)",
+    ];
+  }
+  if (metric === "precip") {
+    return [
+      "interpolate",
+      ["linear"],
+      ["heatmap-density"],
+      0,
+      "rgba(96, 165, 250, 0)",
+      0.22,
+      "rgba(96, 165, 250, 0.62)",
+      0.5,
+      "rgba(37, 99, 235, 0.82)",
+      0.78,
+      "rgba(124, 58, 237, 0.90)",
+      1.0,
+      "rgba(168, 85, 247, 0.96)",
+    ];
+  }
+  return [
+    "interpolate",
+    ["linear"],
+    ["heatmap-density"],
+    0,
+    "rgba(34, 197, 94, 0)",
+    0.18,
+    "rgba(34, 197, 94, 0.52)",
+    0.42,
+    "rgba(234, 179, 8, 0.80)",
+    0.65,
+    "rgba(249, 115, 22, 0.88)",
+    0.84,
+    "rgba(239, 68, 68, 0.92)",
+    1.0,
+    "rgba(168, 85, 247, 0.96)",
+  ];
+}
+
 const EMPTY_FC: GeoJSON.FeatureCollection = {
   type: "FeatureCollection",
   features: [],
@@ -141,6 +199,8 @@ export function RouteMap({
   // Keep latest props in refs so `style.load` re-syncs immediately after basemap toggle
   const heatmapVisibleRef = useRef(heatmapVisible);
   heatmapVisibleRef.current = heatmapVisible;
+  const heatmapMetricRef = useRef(heatmapMetric);
+  heatmapMetricRef.current = heatmapMetric;
 
   if (!popupContainerRef.current && typeof document !== "undefined") {
     popupContainerRef.current = document.createElement("div");
@@ -191,39 +251,25 @@ export function RouteMap({
           ["linear"],
           ["zoom"],
           2,
-          0.75,
+          0.9,
           8,
-          1.35,
+          1.55,
         ],
         "heatmap-radius": [
           "interpolate",
           ["linear"],
           ["zoom"],
-          3,
-          24,
+          2,
+          36,
+          4,
+          58,
           6,
-          38,
-          9,
-          52,
+          82,
+          8,
+          110,
         ],
-        "heatmap-opacity": 0.65,
-        "heatmap-color": [
-          "interpolate",
-          ["linear"],
-          ["heatmap-density"],
-          0,
-          "rgba(0,0,0,0)",
-          0.2,
-          RISK_PALETTE.LOW.hex,
-          0.45,
-          RISK_PALETTE.MODERATE.hex,
-          0.65,
-          RISK_PALETTE.HIGH.hex,
-          0.85,
-          RISK_PALETTE.SEVERE.hex,
-          1.0,
-          RISK_PALETTE.NO_TRAVEL.hex,
-        ],
+        "heatmap-opacity": 0.58,
+        "heatmap-color": getHeatmapColorExpression(heatmapMetricRef.current),
       },
     });
 
@@ -331,11 +377,11 @@ export function RouteMap({
         "circle-radius": [
           "case",
           ["boolean", ["feature-state", "hover"], false],
-          9.5,
-          5.5,
+          9,
+          ["interpolate", ["linear"], ["zoom"], 4, 3.8, 7, 5.5],
         ],
         "circle-opacity": 0.95,
-        "circle-stroke-width": 2,
+        "circle-stroke-width": 1.5,
         "circle-stroke-color": "#ffffff",
       },
     });
@@ -711,6 +757,18 @@ export function RouteMap({
     );
   }, [heatmapVisible, styleRevision]);
 
+  // Update heatmap color palette cleanly when active metric changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || styleRevision === 0 || !map.getLayer("weather-heatmap-layer"))
+      return;
+    map.setPaintProperty(
+      "weather-heatmap-layer",
+      "heatmap-color",
+      getHeatmapColorExpression(heatmapMetric)
+    );
+  }, [heatmapMetric, styleRevision]);
+
   // Zero-network, requestAnimationFrame-throttled heatmap frame updates
   useEffect(() => {
     const map = mapRef.current;
@@ -739,13 +797,23 @@ export function RouteMap({
         let weight = 0;
         if (heatmapMetric === "risk") {
           const score = pt.hourly_risk[t] ?? 1;
-          weight = score <= 1 ? 0.08 : (score - 1) / 4;
+          weight =
+            score <= 1
+              ? 0.16
+              : score === 2
+              ? 0.44
+              : score === 3
+              ? 0.68
+              : score === 4
+              ? 0.86
+              : 1.0;
         } else if (heatmapMetric === "wind") {
           const wind = pt.hourly_wind[t] ?? 0;
-          weight = Math.min(1, Math.max(0, wind / 60));
+          weight = wind <= 2 ? 0.08 : Math.min(1, 0.14 + (wind / 55) * 0.86);
         } else {
           const precip = pt.hourly_precip[t] ?? 0;
-          weight = Math.min(1, Math.max(0, precip / 1.5));
+          weight =
+            precip <= 0.005 ? 0 : Math.min(1, 0.22 + (precip / 1.2) * 0.78);
         }
         featureCollection.features[i].properties.weight = weight;
       }

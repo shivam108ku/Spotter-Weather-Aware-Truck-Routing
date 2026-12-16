@@ -498,12 +498,8 @@ def fetch_candidate_routes(
     if cached is not None:
         return cached
 
-    adapter, using_ors = get_router_adapter()
+    adapter, _using_ors = get_router_adapter()
     warnings: list[str] = []
-    if not using_ors:
-        warnings.append(
-            "Using OSRM/Photon open routing adapter (add ORS_API_KEY for driving-hgv)."
-        )
 
     routes = adapter.fetch_routes(origin, destination)
     result = (routes, warnings)
