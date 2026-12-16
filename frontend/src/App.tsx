@@ -23,19 +23,11 @@ import {
 function SpotterLogo() {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center">
-        <svg
-          width="20"
-          height="14"
-          viewBox="0 0 24 16"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle cx="5" cy="6" r="3" fill="#ef4444" />
-          <circle cx="12" cy="10" r="2.5" fill="#99f6e4" />
-          <circle cx="19" cy="10" r="2.5" fill="#e2e8f0" />
-        </svg>
-      </div>
+      <img
+        src="/favicon.svg"
+        alt="Spotter logo"
+        className="w-9 h-9 rounded-xl shadow-md shrink-0"
+      />
       <div>
         <div className="flex items-baseline gap-1.5">
           <h1 className="text-base font-bold tracking-tight text-white leading-none">
@@ -45,7 +37,7 @@ function SpotterLogo() {
             Routing
           </span>
         </div>
-        <p className="text-[11px] text-teal-100/75 mt-0.5">
+        <p className="text-[11px] text-teal-100/80 mt-0.5">
           Weather-Aware Truck Dispatch
         </p>
       </div>

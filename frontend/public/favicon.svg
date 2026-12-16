@@ -1,16 +1,37 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="16" fill="#042f3c" />
+  <defs>
+    <linearGradient id="spotterBg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b556a" />
+      <stop offset="100%" stop-color="#032631" />
+    </linearGradient>
+    <linearGradient id="routeStroke" x1="14" y1="46" x2="50" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2dd4bf" />
+      <stop offset="55%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#e2e8f0" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#spotterBg)" />
   <rect
     x="2"
     y="2"
     width="60"
     height="60"
     rx="14"
-    stroke="#14b8a6"
-    stroke-opacity="0.35"
+    stroke="#5eead4"
+    stroke-opacity="0.3"
     stroke-width="2"
   />
-  <circle cx="17" cy="24" r="7" fill="#ef4444" />
-  <circle cx="33" cy="39" r="6" fill="#5eead4" />
-  <circle cx="48" cy="39" r="6" fill="#e2e8f0" />
+  <!-- Curved truck corridor path -->
+  <path
+    d="M15 45 C22 45, 24 23, 33 23 C41 23, 41 40, 49 40"
+    stroke="url(#routeStroke)"
+    stroke-width="4.5"
+    stroke-linecap="round"
+  />
+  <!-- Subtle storm radar halo on central node -->
+  <circle cx="33" cy="23" r="10.5" fill="#ef4444" fill-opacity="0.22" />
+  <!-- Origin, Weather Hazard, and Destination nodes -->
+  <circle cx="15" cy="45" r="5" fill="#2dd4bf" stroke="#032631" stroke-width="2" />
+  <circle cx="33" cy="23" r="5.5" fill="#ef4444" stroke="#ffffff" stroke-width="1.8" />
+  <circle cx="49" cy="40" r="5" fill="#f8fafc" stroke="#032631" stroke-width="2" />
 </svg>
