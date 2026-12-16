@@ -13,6 +13,10 @@ body,
 }
 
 /* Clean Google-Maps style MapLibre popup shell */
+.spotter-popup {
+  z-index: 30 !important;
+}
+
 .spotter-popup .maplibregl-popup-content {
   background: transparent;
   padding: 0;

@@ -260,8 +260,8 @@ def _downsample_route_for_corridor(
 def build_corridor_grid(
     routes_coords_lng_lat: Sequence[Sequence[Sequence[float]]],
     padding_deg: float = 0.4,
-    corridor_miles: float = 40.0,
-    min_points: int = 80,
+    corridor_miles: float = 38.0,
+    min_points: int = 105,
     max_points: int = 140,
 ) -> list[tuple[float, float]]:
     """Generate 80-140 (lat, lng) points within `corridor_miles` of the route union."""

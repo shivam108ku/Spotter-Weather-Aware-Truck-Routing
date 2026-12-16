@@ -105,10 +105,7 @@ export function ForecastSlider({
   }
 
   const currentIso = timestamps[Math.min(frameIndex, maxIndex)] || "";
-  const formattedTime =
-    frameIndex === 0
-      ? "Departure (0h)"
-      : formatSliderTimestamp(currentIso, frameIndex);
+  const formattedTime = formatSliderTimestamp(currentIso, frameIndex);
   const scale = METRIC_SCALES[metric];
 
   return (

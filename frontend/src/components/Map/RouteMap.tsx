@@ -38,13 +38,13 @@ function getHeatmapColorExpression(
       ["heatmap-density"],
       0,
       "rgba(56, 189, 248, 0)",
-      0.22,
-      "rgba(56, 189, 248, 0.62)",
-      0.48,
-      "rgba(234, 179, 8, 0.80)",
-      0.7,
+      0.16,
+      "rgba(56, 189, 248, 0.45)",
+      0.42,
+      "rgba(234, 179, 8, 0.78)",
+      0.66,
       "rgba(249, 115, 22, 0.88)",
-      0.88,
+      0.85,
       "rgba(239, 68, 68, 0.92)",
       1.0,
       "rgba(168, 85, 247, 0.96)",
@@ -57,11 +57,11 @@ function getHeatmapColorExpression(
       ["heatmap-density"],
       0,
       "rgba(96, 165, 250, 0)",
-      0.22,
-      "rgba(96, 165, 250, 0.62)",
-      0.5,
+      0.18,
+      "rgba(96, 165, 250, 0.50)",
+      0.48,
       "rgba(37, 99, 235, 0.82)",
-      0.78,
+      0.75,
       "rgba(124, 58, 237, 0.90)",
       1.0,
       "rgba(168, 85, 247, 0.96)",
@@ -73,16 +73,66 @@ function getHeatmapColorExpression(
     ["heatmap-density"],
     0,
     "rgba(34, 197, 94, 0)",
-    0.18,
-    "rgba(34, 197, 94, 0.52)",
-    0.42,
-    "rgba(234, 179, 8, 0.80)",
-    0.65,
+    0.15,
+    "rgba(34, 197, 94, 0.42)",
+    0.38,
+    "rgba(234, 179, 8, 0.78)",
+    0.62,
     "rgba(249, 115, 22, 0.88)",
     0.84,
     "rgba(239, 68, 68, 0.92)",
     1.0,
     "rgba(168, 85, 247, 0.96)",
+  ];
+}
+
+function getGridPointColorExpression(
+  metric: HeatmapMetric
+): maplibregl.ExpressionSpecification {
+  if (metric === "wind") {
+    return [
+      "step",
+      ["get", "wind"],
+      "#38bdf8",
+      25,
+      "#eab308",
+      35,
+      "#f97316",
+      45,
+      "#ef4444",
+      55,
+      "#a855f7",
+    ];
+  }
+  if (metric === "precip") {
+    return [
+      "step",
+      ["get", "precip"],
+      "#93c5fd",
+      0.1,
+      "#60a5fa",
+      0.25,
+      "#2563eb",
+      0.5,
+      "#7c3aed",
+      1.0,
+      "#a855f7",
+    ];
+  }
+  return [
+    "match",
+    ["get", "risk"],
+    1,
+    RISK_PALETTE.LOW.hex,
+    2,
+    RISK_PALETTE.MODERATE.hex,
+    3,
+    RISK_PALETTE.HIGH.hex,
+    4,
+    RISK_PALETTE.SEVERE.hex,
+    5,
+    RISK_PALETTE.NO_TRAVEL.hex,
+    RISK_PALETTE.LOW.hex,
   ];
 }
 
@@ -104,6 +154,21 @@ interface ActivePopupState {
   checkpoint: Checkpoint;
   routeName: string;
   lngLat: [number, number];
+}
+
+interface HoveredGridPoint {
+  lat: number;
+  lng: number;
+  risk: number;
+  wind: number;
+  precip: number;
+}
+
+interface HeatmapFeatureProps {
+  weight: number;
+  risk: number;
+  wind: number;
+  precip: number;
 }
 
 function buildRoutesGeoJson(routes: RouteOption[]): GeoJSON.FeatureCollection {
@@ -195,6 +260,8 @@ export function RouteMap({
   const [baseMode, setBaseMode] = useState<BaseMapMode>("map");
   const [styleRevision, setStyleRevision] = useState(0);
   const [activePopup, setActivePopup] = useState<ActivePopupState | null>(null);
+  const [hoveredGridPoint, setHoveredGridPoint] =
+    useState<HoveredGridPoint | null>(null);
 
   // Keep latest props in refs so `style.load` re-syncs immediately after basemap toggle
   const heatmapVisibleRef = useRef(heatmapVisible);
@@ -207,13 +274,14 @@ export function RouteMap({
   }
 
   // Pre-allocate GeoJSON coordinate features once per analysis response
-  // so 0-48h slider updates only swap numeric weights in memory (0 network calls).
+  // so 0-48h slider updates only swap numeric properties in memory (0 network calls).
   const heatmapGeoJsonTemplate = useMemo(() => {
     const pts = analysis?.heatmap.points ?? [];
-    const features: GeoJSON.Feature<GeoJSON.Point, { weight: number }>[] =
-      pts.map((pt) => ({
+    const features: GeoJSON.Feature<GeoJSON.Point, HeatmapFeatureProps>[] =
+      pts.map((pt, idx) => ({
         type: "Feature",
-        properties: { weight: 0 },
+        id: idx + 1,
+        properties: { weight: 0, risk: 1, wind: 0, precip: 0 },
         geometry: {
           type: "Point",
           coordinates: [pt.lng, pt.lat],
@@ -224,14 +292,14 @@ export function RouteMap({
       featureCollection: {
         type: "FeatureCollection",
         features,
-      } as GeoJSON.FeatureCollection<GeoJSON.Point, { weight: number }>,
+      } as GeoJSON.FeatureCollection<GeoJSON.Point, HeatmapFeatureProps>,
     };
   }, [analysis]);
 
   const installCustomLayers = useCallback((map: MapLibreMap) => {
     if (map.getSource("weather-heatmap")) return;
 
-    // 1. Weather Heatmap Source & Layer
+    // 1. Weather Heatmap Source & Calibrated Layer (prevents Low false accumulation)
     map.addSource("weather-heatmap", {
       type: "geojson",
       data: EMPTY_FC,
@@ -251,25 +319,60 @@ export function RouteMap({
           ["linear"],
           ["zoom"],
           2,
-          0.9,
+          0.65,
+          5,
+          0.85,
           8,
-          1.55,
+          1.15,
         ],
         "heatmap-radius": [
           "interpolate",
           ["linear"],
           ["zoom"],
           2,
-          36,
+          24,
           4,
-          58,
+          38,
           6,
-          82,
+          56,
           8,
-          110,
+          82,
         ],
-        "heatmap-opacity": 0.58,
+        "heatmap-opacity": 0.56,
         "heatmap-color": getHeatmapColorExpression(heatmapMetricRef.current),
+      },
+    });
+
+    // Exact per-location grid anchors (zero Gaussian smearing; hoverable for exact weather)
+    map.addLayer({
+      id: "weather-grid-points",
+      type: "circle",
+      source: "weather-heatmap",
+      layout: {
+        visibility: heatmapVisibleRef.current ? "visible" : "none",
+      },
+      paint: {
+        "circle-color": getGridPointColorExpression(heatmapMetricRef.current),
+        "circle-radius": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          4,
+          ["case", ["boolean", ["feature-state", "hover"], false], 6.5, 2.6],
+          7,
+          ["case", ["boolean", ["feature-state", "hover"], false], 8, 4.2],
+        ],
+        "circle-opacity": [
+          "case",
+          ["<=", ["get", "weight"], 0],
+          0,
+          ["boolean", ["feature-state", "hover"], false],
+          0.95,
+          0.45,
+        ],
+        "circle-stroke-width": 1,
+        "circle-stroke-color": "rgba(255,255,255,0.7)",
+        "circle-stroke-opacity": ["case", ["<=", ["get", "weight"], 0], 0, 0.75],
       },
     });
 
@@ -487,9 +590,56 @@ export function RouteMap({
       "bottom-left"
     );
 
-    map.on("style.load", () => {
-      installCustomLayers(map);
-      setStyleRevision((r) => r + 1);
+    const syncCustomLayers = () => {
+      if (!map.getSource("weather-heatmap")) {
+        installCustomLayers(map);
+        setStyleRevision((r) => r + 1);
+      }
+    };
+
+    map.on("style.load", syncCustomLayers);
+    map.on("styledata", () => {
+      if (map.isStyleLoaded()) {
+        syncCustomLayers();
+      }
+    });
+
+    // Hover state on exact weather grid points
+    let hoveredGridId: number | string | null = null;
+    map.on("mousemove", "weather-grid-points", (e) => {
+      const feat = e.features?.[0];
+      if (!feat || feat.id === undefined) return;
+      if (hoveredGridId !== null) {
+        map.setFeatureState(
+          { source: "weather-heatmap", id: hoveredGridId },
+          { hover: false }
+        );
+      }
+      hoveredGridId = feat.id;
+      map.setFeatureState(
+        { source: "weather-heatmap", id: feat.id },
+        { hover: true }
+      );
+      const coords = (feat.geometry as GeoJSON.Point).coordinates;
+      const props = feat.properties as HeatmapFeatureProps;
+      setHoveredGridPoint({
+        lat: Number(coords[1]),
+        lng: Number(coords[0]),
+        risk: Number(props.risk ?? 1),
+        wind: Number(props.wind ?? 0),
+        precip: Number(props.precip ?? 0),
+      });
+    });
+
+    map.on("mouseleave", "weather-grid-points", () => {
+      if (hoveredGridId !== null) {
+        map.setFeatureState(
+          { source: "weather-heatmap", id: hoveredGridId },
+          { hover: false }
+        );
+        hoveredGridId = null;
+      }
+      setHoveredGridPoint(null);
     });
 
     // Hover state on active checkpoints
@@ -588,13 +738,13 @@ export function RouteMap({
     };
   }, [installCustomLayers]);
 
-  // Switch basemap style cleanly (Map / Satellite / Dark)
+  // Switch basemap style cleanly (Map / Dark) without losing custom layers
   function handleSwitchBaseMode(nextMode: BaseMapMode) {
     if (nextMode === baseMode) return;
     setBaseMode(nextMode);
     const map = mapRef.current;
     if (map) {
-      map.setStyle(getStyleForMode(nextMode));
+      map.setStyle(getStyleForMode(nextMode), { diff: false });
     }
   }
 
@@ -753,11 +903,12 @@ export function RouteMap({
     const map = mapRef.current;
     if (!map || styleRevision === 0 || !map.getLayer("weather-heatmap-layer"))
       return;
-    map.setLayoutProperty(
-      "weather-heatmap-layer",
-      "visibility",
-      heatmapVisible ? "visible" : "none"
-    );
+    const vis = heatmapVisible ? "visible" : "none";
+    map.setLayoutProperty("weather-heatmap-layer", "visibility", vis);
+    if (map.getLayer("weather-grid-points")) {
+      map.setLayoutProperty("weather-grid-points", "visibility", vis);
+    }
+    if (!heatmapVisible) setHoveredGridPoint(null);
   }, [heatmapVisible, styleRevision]);
 
   // Update heatmap color palette cleanly when active metric changes
@@ -770,6 +921,13 @@ export function RouteMap({
       "heatmap-color",
       getHeatmapColorExpression(heatmapMetric)
     );
+    if (map.getLayer("weather-grid-points")) {
+      map.setPaintProperty(
+        "weather-grid-points",
+        "circle-color",
+        getGridPointColorExpression(heatmapMetric)
+      );
+    }
   }, [heatmapMetric, styleRevision]);
 
   // Zero-network, requestAnimationFrame-throttled heatmap frame updates
@@ -797,28 +955,55 @@ export function RouteMap({
 
       for (let i = 0; i < points.length; i++) {
         const pt = points[i];
+        const score = pt.hourly_risk[t] ?? 1;
+        const wind = pt.hourly_wind[t] ?? 0;
+        const precip = pt.hourly_precip[t] ?? 0;
+
         let weight = 0;
         if (heatmapMetric === "risk") {
-          const score = pt.hourly_risk[t] ?? 1;
           weight =
             score <= 1
-              ? 0.16
+              ? 0.06
               : score === 2
-              ? 0.44
+              ? 0.38
               : score === 3
-              ? 0.68
+              ? 0.62
               : score === 4
-              ? 0.86
+              ? 0.84
               : 1.0;
         } else if (heatmapMetric === "wind") {
-          const wind = pt.hourly_wind[t] ?? 0;
-          weight = wind <= 2 ? 0.08 : Math.min(1, 0.14 + (wind / 55) * 0.86);
-        } else {
-          const precip = pt.hourly_precip[t] ?? 0;
           weight =
-            precip <= 0.005 ? 0 : Math.min(1, 0.22 + (precip / 1.2) * 0.78);
+            wind < 15
+              ? 0.05
+              : wind < 25
+              ? 0.14
+              : wind < 35
+              ? 0.42
+              : wind < 45
+              ? 0.66
+              : wind < 55
+              ? 0.86
+              : 1.0;
+        } else {
+          weight =
+            precip <= 0.005
+              ? 0
+              : precip < 0.1
+              ? 0.14
+              : precip <= 0.25
+              ? 0.42
+              : precip <= 0.5
+              ? 0.66
+              : precip <= 1.0
+              ? 0.86
+              : 1.0;
         }
-        featureCollection.features[i].properties.weight = weight;
+
+        const props = featureCollection.features[i].properties;
+        props.weight = weight;
+        props.risk = score;
+        props.wind = wind;
+        props.precip = precip;
       }
 
       source.setData(featureCollection);
@@ -829,6 +1014,27 @@ export function RouteMap({
   return (
     <div className="relative w-full h-full">
       <div ref={containerRef} className="w-full h-full" />
+
+      {/* Live Hover Exact Heatmap Location Inspector (0 network calls) */}
+      {hoveredGridPoint && (
+        <div className="absolute bottom-28 sm:bottom-36 left-3 z-20 pointer-events-none bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl px-3 py-2 shadow-lg text-[11px] text-slate-800 space-y-0.5 tabular-nums">
+          <div className="font-semibold text-slate-900">
+            Exact Grid Weather ({hoveredGridPoint.lat.toFixed(2)}°,{" "}
+            {hoveredGridPoint.lng.toFixed(2)}°)
+          </div>
+          <div className="flex items-center gap-2.5 text-slate-600">
+            <span>
+              Risk: <strong>{hoveredGridPoint.risk}/5</strong>
+            </span>
+            <span>
+              Wind: <strong>{hoveredGridPoint.wind.toFixed(1)} mph</strong>
+            </span>
+            <span>
+              Precip: <strong>{hoveredGridPoint.precip.toFixed(2)} in/h</strong>
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Google Maps-style Top-Right Map Style Switcher (stacked cleanly below Legend) */}
       <div className="absolute top-3 sm:top-[224px] right-3 z-10 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl p-1 shadow-lg flex items-center gap-0.5 text-[11px] font-medium">
