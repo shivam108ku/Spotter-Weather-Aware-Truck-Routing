@@ -830,8 +830,8 @@ export function RouteMap({
     <div className="relative w-full h-full">
       <div ref={containerRef} className="w-full h-full" />
 
-      {/* Google Maps-style Top-Right Map Style Switcher (clear of Legend & Attribution) */}
-      <div className="absolute top-3 right-3 sm:right-[252px] z-10 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl p-1 shadow-lg flex items-center gap-0.5 text-[11px] font-medium">
+      {/* Google Maps-style Top-Right Map Style Switcher (stacked cleanly below Legend) */}
+      <div className="absolute top-3 sm:top-[224px] right-3 z-10 bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl p-1 shadow-lg flex items-center gap-0.5 text-[11px] font-medium">
         <Layers className="w-3.5 h-3.5 text-slate-400 mx-1.5" />
         {(
           [

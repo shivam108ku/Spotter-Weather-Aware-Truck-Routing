@@ -197,9 +197,9 @@ export function App() {
         />
 
         {/* Top-Center No-Travel Banner & Notices */}
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex flex-col items-center gap-2 pointer-events-none max-w-[90%] sm:max-w-lg">
+        <div className="absolute top-3 left-3 right-3 sm:right-[245px] z-10 flex flex-col items-center gap-2 pointer-events-none">
           {analysis?.all_routes_no_travel && (
-            <div className="pointer-events-auto bg-purple-900/95 border border-purple-400 text-white px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs backdrop-blur-md">
+            <div className="pointer-events-auto max-w-lg bg-purple-900/95 border border-purple-400 text-white px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs backdrop-blur-md">
               <AlertTriangle className="w-5 h-5 text-purple-200 shrink-0" />
               <div>
                 <div className="font-bold uppercase tracking-wide">
@@ -213,7 +213,7 @@ export function App() {
           )}
 
           {analysis && analysis.meta.warnings.length > 0 && (
-            <div className="pointer-events-auto bg-white/95 border border-slate-200 text-slate-600 px-3 py-1 rounded-full text-[11px] flex items-center gap-1.5 backdrop-blur-md shadow-md">
+            <div className="pointer-events-auto max-w-full bg-white/95 border border-slate-200 text-slate-600 px-3 py-1 rounded-full text-[11px] flex items-center gap-1.5 backdrop-blur-md shadow-md">
               <Info className="w-3.5 h-3.5 text-[#1a73e8] shrink-0" />
               <span className="truncate">{analysis.meta.warnings[0]}</span>
             </div>
