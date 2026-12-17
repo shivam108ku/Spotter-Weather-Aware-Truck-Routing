@@ -126,7 +126,14 @@ def _fetch_open_meteo_chunk(
                 continue
             raise UpstreamServiceError(f"Weather request failed: {exc}") from exc
 
-        if resp.status_code in (429, 500, 502, 503, 504) and attempt == 0:
+        if resp.status_code == 429:
+            # Shared cloud IPs (e.g. Render) hit Open-Meteo daily IP caps; fail fast to MET Norway.
+            cache.set("open_meteo:rate_limited", True, timeout=600)
+            raise UpstreamServiceError(
+                "Open-Meteo rate limit reached.",
+                {"status_code": 429, "body": resp.text[:300]},
+            )
+        if resp.status_code in (500, 502, 503, 504) and attempt == 0:
             continue
         if resp.status_code >= 500:
             raise UpstreamServiceError(
@@ -200,16 +207,16 @@ def _parse_met_no_payload(payload: dict[str, Any]) -> PointWeatherSeries:
 def _fetch_met_no_fallback(
     coords: Sequence[tuple[float, float]],
 ) -> list[PointWeatherSeries]:
-    """Fetch weather from MET Norway using 0.35-deg regional buckets when Open-Meteo is rate-limited."""
+    """Fetch weather from MET Norway using 0.6-deg regional buckets when Open-Meteo is rate-limited."""
     bucket_coords: list[tuple[float, float]] = []
     bucket_keys: list[str] = []
     coord_to_bucket: list[str] = []
     seen: set[str] = set()
 
     for lat, lng in coords:
-        b_lat = round(round(lat / 0.35) * 0.35, 3)
-        b_lng = round(round(lng / 0.35) * 0.35, 3)
-        b_key = f"metno:v1:{b_lat:.3f},{b_lng:.3f}"
+        b_lat = round(round(lat / 0.6) * 0.6, 2)
+        b_lng = round(round(lng / 0.6) * 0.6, 2)
+        b_key = f"metno:v2:{b_lat:.2f},{b_lng:.2f}"
         coord_to_bucket.append(b_key)
         if b_key not in seen:
             seen.add(b_key)
@@ -248,11 +255,11 @@ def _fetch_met_no_fallback(
             return b_key, _parse_met_no_payload(resp.json())
 
         with httpx.Client(
-            timeout=12.0,
+            timeout=10.0,
             headers={"User-Agent": MET_NO_USER_AGENT},
-            limits=httpx.Limits(max_connections=8, max_keepalive_connections=6),
+            limits=httpx.Limits(max_connections=12, max_keepalive_connections=10),
         ) as client:
-            with ThreadPoolExecutor(max_workers=min(6, len(missing_buckets))) as pool:
+            with ThreadPoolExecutor(max_workers=min(10, len(missing_buckets))) as pool:
                 for b_key, series in pool.map(
                     lambda item: fetch_one(client, item), missing_buckets
                 ):
@@ -288,25 +295,28 @@ def fetch_weather_for_points(
             unique_missing_coords.append((lat, lng))
 
     if unique_missing_coords:
-        chunks = [
-            unique_missing_coords[i : i + OPEN_METEO_CHUNK_SIZE]
-            for i in range(0, len(unique_missing_coords), OPEN_METEO_CHUNK_SIZE)
-        ]
-        fetched_series: list[PointWeatherSeries] = []
-        try:
-            with httpx.Client(
-                timeout=15.0,
-                limits=httpx.Limits(max_connections=8, max_keepalive_connections=4),
-            ) as client:
-                with ThreadPoolExecutor(
-                    max_workers=min(MAX_WORKERS, len(chunks))
-                ) as pool:
-                    for chunk_result in pool.map(
-                        lambda c: _fetch_open_meteo_chunk(client, c), chunks
-                    ):
-                        fetched_series.extend(chunk_result)
-        except ServiceError:
+        if cache.get("open_meteo:rate_limited"):
             fetched_series = _fetch_met_no_fallback(unique_missing_coords)
+        else:
+            chunks = [
+                unique_missing_coords[i : i + OPEN_METEO_CHUNK_SIZE]
+                for i in range(0, len(unique_missing_coords), OPEN_METEO_CHUNK_SIZE)
+            ]
+            fetched_series = []
+            try:
+                with httpx.Client(
+                    timeout=15.0,
+                    limits=httpx.Limits(max_connections=8, max_keepalive_connections=4),
+                ) as client:
+                    with ThreadPoolExecutor(
+                        max_workers=min(MAX_WORKERS, len(chunks))
+                    ) as pool:
+                        for chunk_result in pool.map(
+                            lambda c: _fetch_open_meteo_chunk(client, c), chunks
+                        ):
+                            fetched_series.extend(chunk_result)
+            except ServiceError:
+                fetched_series = _fetch_met_no_fallback(unique_missing_coords)
 
         for key, series in zip(unique_missing_keys, fetched_series):
             series_by_key[key] = series

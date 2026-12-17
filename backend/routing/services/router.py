@@ -391,10 +391,9 @@ class OSRMRouterAdapter:
                 f"{OSRM_DIRECTIONS_BASE}/{coord_str}",
                 params={
                     "alternatives": "3" if alternatives else "false",
-                    "overview": "full",
+                    "overview": "simplified",
                     "geometries": "geojson",
                     "steps": "true",
-                    "annotations": "duration",
                 },
             )
         except httpx.TimeoutException as exc:
