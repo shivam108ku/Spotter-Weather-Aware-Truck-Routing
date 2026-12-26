@@ -1,6 +1,6 @@
 # Spotter — Weather-Aware Truck Routing
 
-A full-stack **React + TypeScript + MapLibre GL + Django REST Framework** dispatch tool that compares up to 3 truck routes using continuous weather risk intervals, load-weight wind escalation rules, ETA-interpolated route checkpoints, and a zero-network 0–48 hour corridor heatmap.
+A full-stack **React + TypeScript + MapLibre GL + Django REST Framework** dispatch tool that compares up to 3 truck routes using continuous weather risk intervals, load-weight wind escalation rules, ETA-interpolated route checkpoints, a zero-network 0–48 hour corridor heatmap, and a bring-your-own-AI **Route Copilot** powered by [**TensorPass AI Connect**](https://github.com/tensorpass/aiconnect).
 
 ---
 
@@ -93,11 +93,29 @@ Optional: to enable free answers in the AI Route Copilot for visitors without th
 
 ## AI Route Copilot (TensorPass AI Connect)
 
-The frontend integrates [`@tensorpass/aiconnect`](https://github.com/tensorpass/aiconnect) directly inside a custom Spotter-themed **AI Route Copilot** drawer (`frontend/src/components/Copilot/RouteCopilot.tsx`):
+The frontend integrates [`@tensorpass/aiconnect`](https://github.com/tensorpass/aiconnect) directly inside a custom Spotter-themed **AI Route Copilot** drawer (`frontend/src/components/Copilot/RouteCopilot.tsx`).
 
-- **Bring-your-own-AI architecture:** Runs on each visitor's own AI account (ChatGPT, Claude, Gemini, Grok, OpenRouter, or TensorPass plan) via AI Wallet — zero LLM API keys or per-query billing on the Spotter backend.
-- **Live route & weather context:** Automatically injects the active trip metadata, load-weight escalation rules, ranked route summaries, and highest-risk checkpoints (`frontend/src/ai/routeContext.ts`) into every conversation turn.
-- **Streaming & controls:** Uses `runConversation` and `answeringState` from `@tensorpass/aiconnect` with streaming output, abort/stop handling, contextual quick prompts, and automatic AI Wallet connection detection.
+### Why Core `@tensorpass/aiconnect`?
+`@tensorpass/aiconnect-react` targets React 19+, while this app runs React 18.3. Rather than forcing a major React upgrade, the copilot is built directly on the framework-agnostic `@tensorpass/aiconnect` core SDK (`AiConnect`, `answeringState`, `runConversation`, `WEB_ACCOUNT_NAMES`), preserving full compatibility with existing dependencies.
+
+### What Was Added
+- **Floating Copilot Drawer (`frontend/src/components/Copilot/RouteCopilot.tsx`):**
+  - Spotter-branded bottom-right launcher and chat drawer with live connection status badge.
+  - **Bring-your-own-AI:** Runs on each visitor's own AI account (ChatGPT, Claude, Gemini, Grok, OpenRouter, or TensorPass plan) via the AI Wallet browser extension — zero LLM API keys or per-query billing on the Spotter backend.
+  - **Connection & Fallback UX:** Supports one-click AI Wallet connect/disconnect, install link when AI Wallet is missing, web account sign-in (`WEB_ACCOUNT_NAMES`), and a free-answers counter when `VITE_TENSORPASS_SITE_KEY` is configured.
+  - **Streaming & Controls:** Streams replies token-by-token via `runConversation`, supports abort/stop mid-stream, clear history, and error handling.
+- **Live Route & Weather Context (`frontend/src/ai/routeContext.ts`):**
+  - Automatically injects active trip metadata (origin, destination, departure time, load weight, warnings, recommendation reason), load-weight escalation rules, all ranked route summaries, and up to 8 highest-risk checkpoints on the selected route into every conversation turn.
+  - Generates contextual quick-prompt suggestions depending on whether routes are analyzed or marked `NO_TRAVEL`.
+- **App & Environment Wiring (`frontend/src/App.tsx`, `frontend/.env.example`):**
+  - Passes live `analysis` and `selectedRouteId` state to `<RouteCopilot />`.
+  - Documents optional `VITE_TENSORPASS_SITE_KEY` for enabling free answers for visitors without AI Wallet.
+
+### Example Prompts You Can Ask
+- *"Which route is safest and why?"*
+- *"Where is the highest weather risk on this route?"*
+- *"Give me a quick dispatch briefing for the driver."*
+- *"Why are all routes marked NO_TRAVEL right now?"*
 
 ---
 
@@ -118,5 +136,5 @@ The frontend integrates [`@tensorpass/aiconnect`](https://github.com/tensorpass/
      gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 3
      ```
 2. **Frontend (Static Bundle):**
-   - Set `VITE_API_BASE_URL` to your deployed backend URL and `VITE_MAP_STYLE_URL` to your MapLibre vector style URL.
+   - Set `VITE_API_BASE_URL` to your deployed backend URL, `VITE_MAP_STYLE_URL` to your MapLibre vector style URL, and optionally `VITE_TENSORPASS_SITE_KEY` (`tpk_...` from `https://plan.tensorpass.app/sites`) to enable AI Connect free answers.
    - Build with `npm run build` and serve `frontend/dist/`.
