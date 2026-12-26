@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { ApiError, analyzeRoutes } from "./api/client";
 import { ForecastSlider } from "./components/Heatmap/ForecastSlider";
+import { RouteCopilot } from "./components/Copilot/RouteCopilot";
 import { MapLegend } from "./components/Map/MapLegend";
 import { RouteMap } from "./components/Map/RouteMap";
 import { RouteList } from "./components/Sidebar/RouteList";
@@ -242,6 +243,9 @@ export function App() {
           </div>
         )}
       </main>
+
+      {/* TensorPass AI Connect Route Copilot */}
+      <RouteCopilot analysis={analysis} selectedRouteId={selectedRouteId} />
     </div>
   );
 }

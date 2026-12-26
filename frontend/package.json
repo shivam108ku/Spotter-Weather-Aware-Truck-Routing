@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@tensorpass/aiconnect": "^0.1.27",
     "lucide-react": "^0.469.0",
     "maplibre-gl": "^4.7.1",
     "react": "^18.3.1",

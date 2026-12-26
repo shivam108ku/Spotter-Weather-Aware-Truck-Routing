@@ -23,7 +23,9 @@ A full-stack **React + TypeScript + MapLibre GL + Django REST Framework** dispat
     └── src/
         ├── types/routing.ts   # Strict TypeScript mirrors of API schemas
         ├── api/client.ts      # Typed fetch client for /geocode & /routes/analyze
+        ├── ai/routeContext.ts # Live trip/weather prompt builder for AI Connect
         └── components/
+            ├── Copilot/       # RouteCopilot (TensorPass AI Connect chat drawer)
             ├── Sidebar/       # TripForm, LocationInput, RouteList, RouteCard
             ├── Map/           # RouteMap (WebGL layers), CheckpointPopup, MapLegend
             └── Heatmap/       # ForecastSlider (0–48h rAF-throttled animation)
@@ -84,6 +86,18 @@ npm run dev
 ```
 
 Open `http://localhost:5173`.
+
+Optional: to enable free answers in the AI Route Copilot for visitors without the AI Wallet browser extension, set `VITE_TENSORPASS_SITE_KEY` in `frontend/.env` to your public `tpk_...` key from `https://plan.tensorpass.app/sites` (or run `npx @tensorpass/aiconnect site-key <your-domain>`).
+
+---
+
+## AI Route Copilot (TensorPass AI Connect)
+
+The frontend integrates [`@tensorpass/aiconnect`](https://github.com/tensorpass/aiconnect) directly inside a custom Spotter-themed **AI Route Copilot** drawer (`frontend/src/components/Copilot/RouteCopilot.tsx`):
+
+- **Bring-your-own-AI architecture:** Runs on each visitor's own AI account (ChatGPT, Claude, Gemini, Grok, OpenRouter, or TensorPass plan) via AI Wallet — zero LLM API keys or per-query billing on the Spotter backend.
+- **Live route & weather context:** Automatically injects the active trip metadata, load-weight escalation rules, ranked route summaries, and highest-risk checkpoints (`frontend/src/ai/routeContext.ts`) into every conversation turn.
+- **Streaming & controls:** Uses `runConversation` and `answeringState` from `@tensorpass/aiconnect` with streaming output, abort/stop handling, contextual quick prompts, and automatic AI Wallet connection detection.
 
 ---
 
